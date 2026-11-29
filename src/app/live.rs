@@ -3,6 +3,18 @@
 
 use super::*;
 
+/// Colour for a lost-frames percentage, on the same steps as the verdict:
+/// green under 0.5%, amber under 2%, red from 2%.
+pub(super) fn loss_colour(pct: f32) -> Color32 {
+    if pct >= 2.0 {
+        pal().bad
+    } else if pct >= 0.5 {
+        theme::pal().amber
+    } else {
+        theme::pal().success
+    }
+}
+
 pub(super) fn out_line(ui: &mut Ui, name: &str, value: &str, note: &str) {
     ui.add(egui::Separator::default().spacing(8.0));
     ui.horizontal(|ui| {
@@ -98,8 +110,7 @@ impl App {
                         .color(pal().text_soft),
                 );
                 ui.label(RichText::new("You'll see your bitrate, dropped and skipped frames and your PC's load as you stream, with a plain note if anything goes wrong.").color(pal().text_soft));
-                if let Some(s) = self.streams.first() {
-                    let p = crate::streamwatch::summarize(s);
+                if let (Some(s), Some(p)) = (self.streams.first(), self.stream_sums.first()) {
                     ui.add_space(4.0);
                     ui.horizontal(|ui| {
                         ui.label(
@@ -246,7 +257,7 @@ impl App {
                         let v: Vec<f32> = h.iter().filter_map(|p| p.skipped).collect();
                         v[v.len().saturating_sub(60)..].to_vec()
                     },
-                    theme::pal().amber,
+                    loss_colour(dropped),
                 ),
                 (
                     "Skipped · encoder",
@@ -260,7 +271,7 @@ impl App {
                         "The encoder is falling behind".into()
                     },
                     Vec::new(),
-                    pal().accent,
+                    loss_colour(skipped_now.unwrap_or(0.0)),
                 ),
                 ("Recording", rec_value, "", rec_sub, Vec::new(), pal().bad),
             ];
@@ -327,11 +338,13 @@ impl App {
                 ui.vertical(|ui| {
                 ui.label(theme::caps("Each output", 12.0, pal().muted));
                 // Read from OBS every 10 s while live.
-                let outs: Vec<crate::obs::OutputInfo> = l.outputs.clone();
+                // Only outputs that have sent frames: an idle replay buffer has nothing to show.
+                let outs: Vec<&crate::obs::OutputInfo> =
+                    l.outputs.iter().filter(|o| o.total.unwrap_or(0) > 0).collect();
                 if outs.is_empty() {
                     theme::small(ui, "OBS will list each stream and recording here.");
                 }
-                for o in &outs {
+                for o in outs {
                     let pct = match (o.skipped, o.total) {
                         (Some(s), Some(t)) if t > 0 => format!("{:.2}%", s as f32 * 100.0 / t as f32),
                         _ => "–".into(),

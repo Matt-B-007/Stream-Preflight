@@ -146,7 +146,7 @@ impl App {
                     &[&d.streams, &d.previews],
                 );
                 self.history = crate::history::History::load();
-                self.streams = crate::streamwatch::past_streams();
+                self.set_streams(crate::streamwatch::past_streams());
                 log::info!("History restored (undo)");
             }
             Undo::Password { pw, remembered } => {

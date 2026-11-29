@@ -54,15 +54,6 @@ impl Preview {
             .filter(|p| p.match_db.is_some())
             .min_by(|a, b| a.match_db.partial_cmp(&b.match_db).unwrap())
     }
-    #[allow(dead_code)]
-    pub fn avg_db(&self) -> Option<f32> {
-        let v: Vec<f32> = self.pairs.iter().filter_map(|p| p.match_db).collect();
-        if v.is_empty() {
-            None
-        } else {
-            Some(v.iter().sum::<f32>() / v.len() as f32)
-        }
-    }
 }
 
 /// What a picture-match number means to viewers.

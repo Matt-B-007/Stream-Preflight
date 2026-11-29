@@ -26,17 +26,6 @@ pub enum Priority {
     Low,
 }
 
-impl Priority {
-    #[allow(dead_code)]
-    pub fn label(self) -> &'static str {
-        match self {
-            Priority::High => "High",
-            Priority::Medium => "Medium",
-            Priority::Low => "Low",
-        }
-    }
-}
-
 #[derive(Clone, Debug, Serialize)]
 pub struct Check {
     pub name: String,
@@ -1899,7 +1888,7 @@ fn stream_quality(c: &Ctx, a: &mut Analysis, issues: &mut Vec<Issue>) {
         label: if found_n == 0 {
             "Good".into()
         } else {
-            format!("{found_n} to change")
+            format!("{found_n} to fix")
         },
         metric: if parts.is_empty() {
             "—".into()
@@ -4755,14 +4744,31 @@ fn background(c: &Ctx, issues: &mut Vec<Issue>) {
         }
         if t.output_total > 0 && t.output_skipped as f32 / t.output_total as f32 > 0.01 {
             let pct = t.output_skipped as f32 * 100.0 / t.output_total as f32;
-            let mut opts = vec![
+            // Only suggest the GPU encoder when OBS isn't already using one.
+            let kind = c.obs.map(|o| o.encoder_kind.as_str()).unwrap_or("Unknown");
+            let on_gpu = matches!(
+                kind,
+                "NVIDIA NVENC" | "AMD AMF" | "Intel Quick Sync" | "VA-API"
+            );
+            let first = if on_gpu {
+                opt(
+                    "hw",
+                    "Use a faster encoder preset",
+                    "OBS › Settings › Output › Preset",
+                    "Encoder keeps up",
+                    "Slightly lower quality at the same bitrate",
+                )
+            } else {
                 opt(
                     "hw",
                     "Use your GPU encoder, or a faster preset",
                     "OBS › Settings › Output",
                     "Encoder keeps up",
                     "Slightly lower quality at the same bitrate",
-                ),
+                )
+            };
+            let mut opts = vec![
+                first,
                 opt(
                     "res",
                     "Lower output resolution or FPS",
@@ -5181,6 +5187,38 @@ mod quality_tests {
             .unwrap();
         assert_eq!(r.now, "None");
         assert_ne!(r.tag, Tag::Unknown);
+    }
+
+    #[test]
+    fn encoder_lag_advice_fits_the_encoder() {
+        let t = TestResult {
+            output_total: 1000,
+            output_skipped: 20,
+            render_total: 1000,
+            seconds: 120.0,
+            ..Default::default()
+        };
+        let first = |raw: &str| {
+            let mut o = snap();
+            o.encoder_raw = raw.into();
+            o.encoder_kind = crate::obs::encoder_kind(raw).into();
+            let a = analyze(
+                &Settings::default(),
+                None,
+                &[],
+                Some(&o),
+                None,
+                Some(&t),
+                false,
+            );
+            let i = a.issues.iter().find(|i| i.id == "encoder_lag").unwrap();
+            i.options[0].name.clone()
+        };
+        assert_eq!(first("obs_nvenc_h264_tex"), "Use a faster encoder preset");
+        assert_eq!(
+            first("obs_x264"),
+            "Use your GPU encoder, or a faster preset"
+        );
     }
 
     #[test]

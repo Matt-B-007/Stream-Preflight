@@ -589,6 +589,12 @@ pub fn running_process_names(sys: &mut Option<System>) -> Vec<(String, f32)> {
         return Vec::new();
     };
     refresh_procs(sys);
+    listed_names(sys)
+}
+
+/// The names `running_process_names` gives, from the last refresh (CPU is
+/// whatever that refresh measured). For callers that just refreshed anyway.
+pub fn listed_names(sys: &System) -> Vec<(String, f32)> {
     let mut v = Vec::new();
     for p in sys.processes().values() {
         let name = p.name().to_string_lossy().to_lowercase();

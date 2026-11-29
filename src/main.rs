@@ -87,17 +87,16 @@ fn main() {
     logger::init();
     logger::install_crash_handler();
     log::info!(
-        "{} {} ({}) starting on {}",
+        "{} {} starting on {}",
         util::APP_NAME,
         util::VERSION,
-        util::BUILD_LABEL,
         std::env::consts::OS
     );
 
     // Used by the one-line install commands: put Preflight in place, add the
     // menu entry (and on Windows the Start menu and Installed apps entries), no window.
     if std::env::args().any(|a| a == "--install") {
-        match install::install(true) {
+        match install::install() {
             Ok(p) => {
                 println!(
                     "Stream Preflight {} installed: {}",

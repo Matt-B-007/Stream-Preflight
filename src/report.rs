@@ -308,10 +308,9 @@ pub fn build_sections(i: &ReportInput) -> Vec<Section> {
         title: "App and system",
         include: true,
         content: format!(
-            "App: {} {} ({})\nOS: {}\nKernel: {}\nSession: {}\n",
+            "App: {} {}\nOS: {}\nKernel: {}\nSession: {}\n",
             crate::util::APP_NAME,
             crate::util::VERSION,
-            crate::util::BUILD_LABEL,
             i.hw.map(|h| h.os.clone()).unwrap_or_default(),
             i.hw.map(|h| h.kernel.clone()).unwrap_or_default(),
             i.hw.map(|h| h.session.clone()).unwrap_or_default()
@@ -650,10 +649,9 @@ pub fn header() -> String {
         .map(|k| k.trim().to_string())
         .unwrap_or_else(|_| "unknown".into());
     crate::util::scrub(&format!(
-        "App: {}\nVersion: {} ({})\nChannel: {channel}\nInstall type: {install}\nDistro: {distro}\nDesktop: {desktop}\nSession: {session}\nKernel: {kernel}\n",
+        "App: {}\nVersion: {}\nChannel: {channel}\nInstall type: {install}\nDistro: {distro}\nDesktop: {desktop}\nSession: {session}\nKernel: {kernel}\n",
         crate::util::APP_NAME,
         crate::util::VERSION,
-        crate::util::BUILD_LABEL,
     ))
 }
 

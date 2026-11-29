@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.1.0-beta.11
+
+Fixes from going through beta.10 again, Preflight doing less work in the background while you play, and old leftovers removed. No new features.
+
+- **The upload speed test runs at start-up for everyone.** Since beta.5 it waited for the old welcome screen to be finished, so newer installs only got it from Re-check.
+- **Fixes only suggests the GPU encoder when OBS isn't already using one.** With NVENC, AMF, Quick Sync or VA-API it suggests a faster preset instead.
+- **Skipped frames show during a recording test**, worked out from OBS's counts since measuring began, instead of staying "–" until the end.
+- **Settings show what will really happen**: without a tray, the tray options are greyed and show "Quits Preflight" and "Open the Live page"; "Start in the tray" is unticked while Start at login is off, and "Background grid" while Reduce motion is on. Hovering says why.
+- **Privacy › Storage counts only log files** (the app's own marker files were counted too), and says the tray keeps its own 3 logs.
+- **Small fixes**: Live and the stream summary leave out outputs that sent no frames (such as an idle replay buffer); dropped and skipped frames are green under 0.5%, amber under 2% and red above, everywhere; counts say "to fix" everywhere, and a fix Preflight saw you make no longer counts in the sidebar badge, Home and the tray while Fixes had already stopped counting it; the Last test numbers on Home no longer push the card past the window edge; Help has the same heading as the other pages; the Next bar's "NEXT" lines up with its sentence in a small window.
+- **The encoder check is much lighter**: it runs on one thread that keeps NVIDIA's library open, and looks up only the programs using the encoder instead of reading every process every 5 seconds.
+- **The OBS and game check is lighter**: it runs on one thread that keeps its process list, so only new programs are read in full, and it no longer measures CPU and memory it doesn't use. Saved results are re-read from disk only when they change.
+- **The Test page doesn't redraw while it waits** for you to press Record (the "watching" ring is still), and checks OBS once a second instead of twice.
+- **Past streams**: the newest 200 stream summaries are kept and older ones are deleted. Summaries are worked out once instead of on every frame, and only the 20 you can open in History keep their full detail in memory.
+- **Less work while drawing**: notices wake the window once, when they end, not 4 times a second; the OBS connection sleeps until its next check instead of waking twice a second; Privacy reads folder sizes every 5 seconds instead of every frame; the game menu no longer checks files on every frame.
+- **Smaller program**: egui's own fonts are no longer built in (Inter, JetBrains Mono and Space Grotesk cover everything shown), and the icon font has only the 10 icons in use. The upload test uses a 1 MB block of random data, repeated, instead of 4 MB.
+- **No glow in the background**: the faint lime glow at the top right is gone; the house standard keeps glow for the main button.
+- **Removed**: the `download/` folder and `scripts/make-download.sh` (versions up to beta.7 can't update themselves any more: reinstall them with the one-line command); the installer's fallback to it; the welcome screen's first page and step numbers (Get started on Home has its two pages); clean-up of the old "Stream Pre-Flight Check" name; the old `previous.log` clean-up; unused settings fields, functions and 38 icons; the "Streamlabs and Meld coming in a later build" note; the build label next to the version.
+- **Settings format 3**: the welcome screen's "done" flag becomes the Get started tick, and the clean-up of programs that aren't games runs once instead of at every start.
+- **Docs**: the bug report form points to Help › Report a problem › Save to file; new screenshots.
+
 ## v0.1.0-beta.10
 
 A round of fixes: 51 bugs found by going through every screen, button and message in beta.9. No new features.

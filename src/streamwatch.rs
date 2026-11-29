@@ -49,6 +49,9 @@ pub type ObsReply = (Option<ObsSnapshot>, Option<String>);
 pub enum Cmd {
     /// Read OBS's settings now.
     Snapshot(Sender<ObsReply>),
+    /// Look at the stop flag now (sent when stopping, so the hub doesn't
+    /// have to wake every half second to check it).
+    Wake,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -146,6 +149,7 @@ impl WatchHandle {
     /// so another Preflight process can pick it up without losing anything.
     pub fn stop_and_wait(&self, max: Duration) {
         self.stop.store(true, Ordering::Relaxed);
+        let _ = self.cmd.send(Cmd::Wake);
         let t = Instant::now();
         while !self.stopped.load(Ordering::Relaxed) && t.elapsed() < max {
             std::thread::sleep(Duration::from_millis(50));
@@ -174,6 +178,7 @@ pub fn request_snapshot(cmd: &Sender<Cmd>) -> ObsReply {
 impl Drop for WatchHandle {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
+        let _ = self.cmd.send(Cmd::Wake);
     }
 }
 
@@ -298,10 +303,8 @@ fn run(
         } else {
             next_try.min(now + Duration::from_secs(10))
         };
-        match cmds.recv_timeout(
-            wake.saturating_duration_since(now)
-                .min(Duration::from_millis(500)),
-        ) {
+        match cmds.recv_timeout(wake.saturating_duration_since(now)) {
+            Ok(Cmd::Wake) => continue,
             Ok(Cmd::Snapshot(reply)) => {
                 if client.is_none() {
                     connect(&mut client, &mut last_err);
@@ -566,17 +569,44 @@ pub fn resave(l: &StreamLog) {
     }
 }
 
-/// Past streams, newest first.
+/// Stream summaries kept on disk; older ones are deleted.
+pub const KEEP_STREAMS: usize = 200;
+
+/// Past streams, newest first. Only the newest `KEEP_STREAMS` are kept: older
+/// summary files (Preflight's own) are deleted without being read.
 pub fn past_streams() -> Vec<StreamLog> {
-    let mut v: Vec<StreamLog> = std::fs::read_dir(&crate::util::dirs().streams)
+    let dir = &crate::util::dirs().streams;
+    let mut files: Vec<(i64, std::path::PathBuf)> = std::fs::read_dir(dir)
         .map(|rd| {
             rd.flatten()
-                .filter(|e| e.file_name().to_string_lossy().starts_with("stream-"))
-                .filter_map(|e| std::fs::read_to_string(e.path()).ok())
-                .filter_map(|t| serde_json::from_str(&t).ok())
+                .filter_map(|e| {
+                    let name = e.file_name().to_string_lossy().to_string();
+                    let ts = name
+                        .strip_prefix("stream-")?
+                        .strip_suffix(".json")?
+                        .parse()
+                        .ok()?;
+                    Some((ts, e.path()))
+                })
                 .collect()
         })
         .unwrap_or_default();
+    files.sort_by_key(|(ts, _)| -ts);
+    for (_, old) in files.iter().skip(KEEP_STREAMS) {
+        let _ = std::fs::remove_file(old);
+    }
+    if files.len() > KEEP_STREAMS {
+        log::info!(
+            "Deleted {} old stream summaries (the newest {KEEP_STREAMS} are kept)",
+            files.len() - KEEP_STREAMS
+        );
+    }
+    let mut v: Vec<StreamLog> = files
+        .iter()
+        .take(KEEP_STREAMS)
+        .filter_map(|(_, p)| std::fs::read_to_string(p).ok())
+        .filter_map(|t| serde_json::from_str(&t).ok())
+        .collect();
     v.sort_by_key(|l: &StreamLog| -l.started_at);
     v
 }
@@ -729,6 +759,7 @@ pub fn summarize(l: &StreamLog) -> PostFlight {
     p.outputs = l
         .outputs
         .iter()
+        .filter(|(_, a, b)| d(a.1, b.1) > 0)
         .map(|(label, a, b)| {
             format!(
                 "{label}: {:.2}% skipped",

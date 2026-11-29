@@ -53,7 +53,7 @@ impl App {
                         .map(|s| format!("{s:.2}%"))
                         .unwrap_or_else(|| "–".into()),
                     col(|p| p.skipped),
-                    theme::pal().success,
+                    super::live::loss_colour(last.skipped.unwrap_or(0.0)),
                 ),
             ]);
         }
@@ -91,7 +91,7 @@ impl App {
                     .map(|s| format!("{s:.2}%"))
                     .unwrap_or_else(|| "–".into()),
                 Vec::new(),
-                theme::pal().success,
+                super::live::loss_colour(skipped.unwrap_or(0.0)),
             ),
         ])
     }
@@ -102,11 +102,12 @@ impl App {
             return;
         }
         self.reading_at = now;
-        let last = self
+        let (last, test_skipped) = self
             .test_handle
             .as_ref()
             .filter(|h| h.phase() == Phase::Measuring)
-            .and_then(|h| h.state.lock().ok().and_then(|s| s.last.clone()));
+            .and_then(|h| h.state.lock().ok().map(|s| (s.last.clone(), s.skipped_pct)))
+            .unwrap_or((None, None));
         if last.is_none() && self.live.is_none() {
             if !self.reading_hist.is_empty() && self.test_handle.is_none() {
                 self.reading_hist.clear();
@@ -125,7 +126,7 @@ impl App {
                     .fold(None, |a: Option<f32>, b| Some(a.map_or(b, |a| a.max(b))))
             }),
             kbps: self.live.as_ref().and_then(|l| l.kbps),
-            skipped: self.live.as_ref().map(|l| l.dropped_pct),
+            skipped: self.live.as_ref().map(|l| l.dropped_pct).or(test_skipped),
         };
         self.reading_hist.push_back(point);
         while self.reading_hist.len() > 600 {

@@ -89,6 +89,25 @@ pub(super) fn err_action(e: &str) -> Option<(&'static str, NextAct)> {
 
 /// Running programs that could be games, plus each settings file's change time.
 /// The same text means nothing worth re-reading changed.
+/// Work for the poll thread, which keeps one process list between polls.
+pub(super) type SysJob = Box<dyn FnOnce(&mut Option<sysinfo::System>) + Send>;
+
+/// Starts the poll thread. It runs each job it's sent, in order, and stops
+/// when Preflight drops the sender.
+pub(super) fn sys_worker() -> Option<std::sync::mpsc::Sender<SysJob>> {
+    let (tx, rx) = channel::<SysJob>();
+    std::thread::Builder::new()
+        .name("poll".into())
+        .spawn(move || {
+            let mut sys = crate::hardware::new_system();
+            for job in rx {
+                job(&mut sys);
+            }
+        })
+        .ok()?;
+    Some(tx)
+}
+
 pub(super) fn poll_signature(
     procs: &[(String, f32)],
     running: &[crate::hardware::GameProc],
@@ -157,8 +176,11 @@ impl App {
             st,
             password,
             screen,
-            setup_screen: 1,
-            setup_single: None,
+            setup_page: SetupPage::ConnectObs,
+            storage_sizes: None,
+            saved_list: Vec::new(),
+            poll_worker: None,
+            game_tests: std::collections::HashMap::new(),
             home_games_open: false,
             step: 2,
             hw: None,
@@ -170,10 +192,9 @@ impl App {
             net: None,
             test: None,
             test_handle: None,
-            watch_paused: false,
             watch_retry_at: 0.0,
             want_new_test: false,
-            analysis: Analysis::default(),
+            analysis: std::rc::Rc::new(Analysis::default()),
             scan: None,
             first_scan_done: false,
             last_scan: None,
@@ -188,7 +209,7 @@ impl App {
             confirm: None,
             fleet: Default::default(),
             encoders: Vec::new(),
-            enc_rx: None,
+            enc_watch: None,
             enc_next: 0.0,
             encodes_seen: Vec::new(),
             private_ok: Default::default(),
@@ -252,14 +273,12 @@ impl App {
             update_install: None,
             update_done: None,
             install_result: None,
-            install_remove_old: true,
             open_uninstall,
             stable_confirm: false,
             prev_version: crate::update::previous_version(),
             rollback_confirm: false,
             rollback_rx: None,
             rollback_done: None,
-            update_later: false,
             update_dialog: false,
             whats_new_open: false,
             shortcuts_open: false,
@@ -272,7 +291,6 @@ impl App {
             toast: None,
             crash_notice: crate::logger::unclean_last_time(),
             show_recording_popup: show_popup,
-            pending_crashes,
             confirm_clear: false,
             setup_name: String::new(),
             preview: None,
@@ -288,15 +306,17 @@ impl App {
             own_sys: None,
             own_next: 0.0,
             stream_notice: None,
-            streams: crate::streamwatch::past_streams(),
+            streams: Vec::new(),
+            stream_sums: Vec::new(),
             stream_sel: 0,
         };
         if pending_crashes > 0 {
             app.fail_banner = Some("Preflight closed unexpectedly last time.".into());
         }
+        app.set_streams(crate::streamwatch::past_streams());
         app.recompute();
         app.start_watch(&cc.egui_ctx);
-        app.start_scan(cc.egui_ctx.clone(), app.st.setup_done);
+        app.start_scan(cc.egui_ctx.clone(), true);
         if menu_added {
             app.toast = Some(undo::Toast {
                 msg: "Added Preflight to your app menu".into(),
@@ -475,14 +495,48 @@ impl App {
         serde_json::from_str(&t).ok()
     }
 
-    /// Games with saved results.
+    /// Keeps the past streams and their summaries (worked out once here, not
+    /// every frame). Only the newest `OPEN_STREAMS` can be opened in History,
+    /// so older ones keep just their summary, not every 5-second sample.
+    pub(super) fn set_streams(&mut self, mut v: Vec<crate::streamwatch::StreamLog>) {
+        self.stream_sums = v.iter().map(crate::streamwatch::summarize).collect();
+        for l in v.iter_mut().skip(OPEN_STREAMS) {
+            l.samples = Vec::new();
+            l.outputs = Vec::new();
+        }
+        self.streams = v;
+    }
+
+    /// Games with saved results (as of the last recompute, so drawing a frame
+    /// doesn't touch the disk).
     pub(super) fn saved_games(&self) -> Vec<String> {
-        self.st
-            .game_memory
-            .keys()
-            .filter(|g| Self::game_test_path(g).exists())
-            .cloned()
-            .collect()
+        self.saved_list.clone()
+    }
+
+    /// Every saved game's test, re-read from disk only when its file changed.
+    fn saved_tests(&mut self) -> Vec<TestResult> {
+        let mut games = Vec::new();
+        let mut tests = Vec::new();
+        for g in self.st.game_memory.keys() {
+            let Some(when) = std::fs::metadata(Self::game_test_path(g))
+                .and_then(|m| m.modified())
+                .ok()
+            else {
+                continue;
+            };
+            games.push(g.clone());
+            if self.game_tests.get(g).is_none_or(|(t, _)| *t != when)
+                && let Some(t) = Self::load_game_test(g)
+            {
+                self.game_tests.insert(g.clone(), (when, t));
+            }
+            if let Some((_, t)) = self.game_tests.get(g) {
+                tests.push(t.clone());
+            }
+        }
+        self.game_tests.retain(|g, _| games.contains(g));
+        self.saved_list = games;
+        tests
     }
 
     /// Shows another game's saved results (or none yet).
@@ -563,11 +617,7 @@ impl App {
     pub(super) fn recompute(&mut self) {
         self.sync_kept();
         // One setup for all games: combine every game's saved test.
-        let tests: Vec<TestResult> = self
-            .saved_games()
-            .iter()
-            .filter_map(|g| Self::load_game_test(g))
-            .collect();
+        let tests = self.saved_tests();
         self.fleet = crate::fleet::combine(&tests, &self.games, self.obs.as_ref());
         self.st.fleet_motion = if self.fleet.tested.len() > 1 {
             self.fleet.motion.clone()
@@ -577,7 +627,7 @@ impl App {
         self.st.fleet_busy = self.fleet.tested.len() > 1 && self.fleet.busy;
         let t = self.adjusted_test();
         let gc = self.gpu_changed();
-        self.analysis = analysis::analyze(
+        self.analysis = std::rc::Rc::new(analysis::analyze(
             &self.st,
             self.hw.as_ref(),
             &self.games,
@@ -585,7 +635,7 @@ impl App {
             self.net.as_ref(),
             t.as_ref(),
             gc,
-        );
+        ));
         // For the tray icon, also when Preflight later runs tray-only.
         self.st.last_fix_count = self.open_counts().0 as u32;
     }
@@ -831,13 +881,17 @@ impl App {
         if force {
             self.poll_full_at = now + 60.0;
         }
-        std::thread::spawn(move || {
-            let mut sys = crate::hardware::new_system();
-            let procs = crate::hardware::running_process_names(&mut sys);
-            let running = crate::hardware::game_processes(&mut sys);
+        let job: SysJob = Box::new(move |sys| {
+            // One refresh: running games (with their command lines), then the
+            // names from that same list. CPU use isn't needed here.
+            let running = crate::hardware::game_processes(sys);
+            let procs = sys
+                .as_ref()
+                .map(crate::hardware::listed_names)
+                .unwrap_or_default();
             let sig = poll_signature(&procs, &running, &files);
             let games = if force || sig != prev_sig {
-                Some(crate::games::scan(&procs, &running, &hints, &mut sys))
+                Some(crate::games::scan(&procs, &running, &hints, sys))
             } else {
                 None
             };
@@ -845,6 +899,21 @@ impl App {
             let _ = tx.send((games, sig, o, e));
             c.request_repaint();
         });
+        // The worker keeps its process list between polls, so only new
+        // programs have their details read.
+        let job = match &self.poll_worker {
+            Some(w) => w.send(job).err().map(|e| e.0),
+            None => Some(job),
+        };
+        if let Some(job) = job {
+            match sys_worker() {
+                Some(w) => {
+                    let _ = w.send(job);
+                    self.poll_worker = Some(w);
+                }
+                None => return,
+            }
+        }
         self.poll = Some(PollJob { rx });
     }
 
@@ -1081,9 +1150,21 @@ impl App {
                         egui::UserAttentionType::Informational,
                     ));
                 }
-                self.streams = crate::streamwatch::past_streams();
+                self.set_streams(crate::streamwatch::past_streams());
                 self.stream_sel = 0;
-                self.stream_notice = Some(l);
+                self.stream_notice = Some((
+                    format!(
+                        "Your {} ended · {} · {}",
+                        if l.bandwidth_test {
+                            "test stream"
+                        } else {
+                            "stream"
+                        },
+                        crate::streamwatch::fmt_duration(p.duration),
+                        p.grade
+                    ),
+                    grade_color(p.grade_level),
+                ));
             }
         }
 
@@ -1246,6 +1327,8 @@ impl App {
                 },
             );
             self.st.save();
+            // The game menu lists this game from now on.
+            let _ = self.saved_tests();
         }
         if self.st.notify_test_done {
             ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(
@@ -1334,12 +1417,13 @@ impl App {
     }
 
     /// Open fixes (not kept by the user): (important, optional).
+    /// (to fix, optional): not kept as is, and not already changed this session.
     pub(super) fn open_counts(&self) -> (usize, usize) {
         let open: Vec<&Issue> = self
             .analysis
             .issues
             .iter()
-            .filter(|i| !self.st.kept_issues.contains(&i.id))
+            .filter(|i| !self.st.kept_issues.contains(&i.id) && !self.fixed.contains(&i.id))
             .collect();
         let imp = open.iter().filter(|i| !analysis::is_optional(i)).count();
         (imp, open.len() - imp)
@@ -1586,14 +1670,15 @@ impl App {
 
     pub(super) fn next_line(&self) -> String {
         match self.screen {
-            Screen::Setup => match self.setup_screen {
-                1 => "Pick the style closest to how you stream, then click Continue.".into(),
-                2 => "Check that the monitor you play on is selected.".into(),
-                _ => {
+            Screen::Setup => match self.setup_page {
+                SetupPage::HowYouStream => {
+                    "Pick the style closest to how you stream, then click Done.".into()
+                }
+                SetupPage::ConnectObs => {
                     if self.obs.as_ref().map(|o| o.connected).unwrap_or(false) {
-                        "All set. Start your first pre-flight.".into()
+                        "Connected. Click Done to go back to Home.".into()
                     } else {
-                        "Paste your OBS password and click Test connection.".into()
+                        "Paste your OBS password and click Connect.".into()
                     }
                 }
             },

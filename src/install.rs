@@ -27,20 +27,6 @@ pub fn target() -> Option<PathBuf> {
     }
 }
 
-/// The old name's program file, from before the rename.
-pub fn old_program() -> Option<PathBuf> {
-    #[cfg(windows)]
-    {
-        None
-    }
-    #[cfg(not(windows))]
-    {
-        crate::util::home_dir()
-            .map(|h| h.join(".local/bin/stream-preflight-check"))
-            .filter(|p| p.exists())
-    }
-}
-
 /// Running from the installed place already?
 pub fn is_installed() -> bool {
     match (
@@ -56,7 +42,7 @@ pub fn is_installed() -> bool {
 
 /// Copies this program to the install place and sets up the menu entry.
 /// Returns the installed path.
-pub fn install(remove_old: bool) -> Result<PathBuf, String> {
+pub fn install() -> Result<PathBuf, String> {
     let me = std::env::current_exe().map_err(|e| e.to_string())?;
     let to = target().ok_or("Couldn't find your home folder.")?;
     if let Some(d) = to.parent() {
@@ -81,13 +67,9 @@ pub fn install(remove_old: bool) -> Result<PathBuf, String> {
     #[cfg(not(windows))]
     {
         crate::desktop::write_entry(&to);
-        if remove_old && let Some(o) = old_program() {
-            let _ = std::fs::remove_file(o);
-        }
     }
     #[cfg(windows)]
     {
-        let _ = remove_old;
         windows_shortcut(&to);
         windows_register(&to);
     }

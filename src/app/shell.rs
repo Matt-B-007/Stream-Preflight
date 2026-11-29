@@ -642,7 +642,7 @@ impl App {
                                 NextAct::Step(3),
                             ))
                         } else {
-                            Some((format!("Next: {important} to change"), NextAct::Step(3)))
+                            Some((format!("Next: {important} to fix"), NextAct::Step(3)))
                         }
                     } else if !self.obs.as_ref().map(|o| o.connected).unwrap_or(false) {
                         Some(("Connect OBS".into(), NextAct::ConnectObs))
@@ -710,7 +710,7 @@ impl App {
                 } else if self.test.is_none() || self.want_new_test {
                     Some(("Open Test".into(), NextAct::Step(2)))
                 } else if imp > 0 {
-                    Some((format!("Next: {imp} to change"), NextAct::Step(3)))
+                    Some((format!("Next: {imp} to fix"), NextAct::Step(3)))
                 } else if opt > 0 {
                     Some(("See the optional fixes".into(), NextAct::Step(3)))
                 } else {
@@ -728,25 +728,33 @@ impl App {
         let line = self.next_line();
         let button = self.next_button();
         let mut clicked: Option<NextAct> = None;
-        ui.horizontal(|ui| {
-            ui.label(theme::caps("Next", 12.0, pal().accent));
-            // The button takes its space first; the sentence gets what's left
-            // and is shortened with "…" (hover shows it all) when it doesn't fit.
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if let Some((label, act)) = &button
-                    && theme::glow_button(ui, label)
-                        .on_hover_text("Ctrl+Enter")
-                        .clicked()
-                {
-                    clicked = Some(*act);
-                }
-                ui.add_space(8.0);
-                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    ui.add(egui::Label::new(RichText::new(&line).color(pal().text)).truncate())
-                        .on_hover_text(&line);
+        // A fixed-height row the size of the button, so "NEXT", the sentence and
+        // the button share one centre line at every window width.
+        let row = egui::vec2(ui.available_width(), 44.0);
+        ui.allocate_ui_with_layout(
+            row,
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                ui.set_min_height(44.0);
+                ui.label(theme::caps("Next", 12.0, pal().accent));
+                // The button takes its space first; the sentence gets what's left
+                // and is shortened with "…" (hover shows it all) when it doesn't fit.
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if let Some((label, act)) = &button
+                        && theme::glow_button(ui, label)
+                            .on_hover_text("Ctrl+Enter")
+                            .clicked()
+                    {
+                        clicked = Some(*act);
+                    }
+                    ui.add_space(8.0);
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        ui.add(egui::Label::new(RichText::new(&line).color(pal().text)).truncate())
+                            .on_hover_text(&line);
+                    });
                 });
-            });
-        });
+            },
+        );
         // Keyboard: Ctrl+Enter does the Next step from anywhere.
         if clicked.is_none()
             && !self.dialog_open()
@@ -982,7 +990,8 @@ impl App {
         } else if close {
             self.finish_toast();
         }
-        theme::repaint_in(ctx, 250);
+        // Nothing on the toast moves: wake once, when it should go.
+        theme::repaint_in(ctx, ((until - now).max(0.05) * 1000.0) as u64 + 20);
     }
 
     /// Only one banner shows at a time, most important first:
@@ -1129,10 +1138,7 @@ impl App {
         match act {
             Some("update") => self.start_update(),
             Some("restart") => self.restart_into_update(ctx),
-            Some("later") => {
-                self.update_later = true;
-                self.update_dialog = false;
-            }
+            Some("later") => self.update_dialog = false,
             Some("skip") => {
                 if let Some(u) = info {
                     self.st.skipped_version = u.latest.clone();
@@ -1210,23 +1216,12 @@ impl App {
         if self.screen == Screen::PostFlight && self.stream_sel == 0 {
             self.stream_notice = None;
         }
-        if let Some(n) = self.stream_notice.clone().filter(|_| pick == 4) {
-            let p = crate::streamwatch::summarize(&n);
+        if let Some((text, col)) = self.stream_notice.clone().filter(|_| pick == 4) {
             let mut dismiss = false;
             let mut see = false;
-            let text = format!(
-                "Your {} ended · {} · {}",
-                if n.bandwidth_test {
-                    "test stream"
-                } else {
-                    "stream"
-                },
-                crate::streamwatch::fmt_duration(p.duration),
-                p.grade
-            );
             slim_banner(
                 ui,
-                grade_color(p.grade_level),
+                col,
                 &text,
                 "Your stream summary is ready",
                 "See the summary",

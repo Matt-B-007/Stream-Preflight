@@ -41,8 +41,7 @@ impl App {
         for c in &self.st.change_log {
             evs.push((c.time, Ev::Change(c.clone())));
         }
-        for st in &self.streams {
-            let p = crate::streamwatch::summarize(st);
+        for (st, p) in self.streams.iter().zip(&self.stream_sums) {
             evs.push((
                 st.started_at,
                 Ev::Stream(
@@ -325,8 +324,8 @@ impl App {
             return;
         }
         let sel = self.stream_sel.min(self.streams.len() - 1);
-        let l = self.streams[sel].clone();
-        let p = crate::streamwatch::summarize(&l);
+        let l = &self.streams[sel];
+        let p = self.stream_sums.get(sel).cloned().unwrap_or_default();
         let mut report = false;
         theme::card(ui, |ui| {
             ui.horizontal(|ui| {
@@ -553,8 +552,13 @@ impl App {
             theme::card(ui, |ui| {
                 ui.label(RichText::new("Past streams").size(16.0).strong());
                 let mut pick = None;
-                for (i, s) in self.streams.iter().enumerate().take(20) {
-                    let sp = crate::streamwatch::summarize(s);
+                for (i, (s, sp)) in self
+                    .streams
+                    .iter()
+                    .zip(&self.stream_sums)
+                    .enumerate()
+                    .take(OPEN_STREAMS)
+                {
                     let label = format!(
                         "{} · {} · {}{}",
                         history::fmt_time(s.started_at),

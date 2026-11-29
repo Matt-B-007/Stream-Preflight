@@ -157,7 +157,10 @@ pub fn icon_family() -> egui::FontFamily {
 pub fn fonts() -> egui::FontDefinitions {
     use egui::{FontData, FontFamily};
     use std::sync::Arc;
-    let mut f = egui::FontDefinitions::default();
+    // Only the bundled fonts (egui's own fonts aren't built in). Each family
+    // falls back to the others, so a symbol one font lacks (like ⋮ or →)
+    // still shows.
+    let mut f = egui::FontDefinitions::empty();
     for (name, bytes) in [
         ("inter", INTER),
         ("jetbrains-mono", JETBRAINS_MONO),
@@ -167,23 +170,17 @@ pub fn fonts() -> egui::FontDefinitions {
         f.font_data
             .insert(name.into(), Arc::new(FontData::from_static(bytes)));
     }
-    let proportional = f
-        .families
-        .get(&FontFamily::Proportional)
-        .cloned()
-        .unwrap_or_default();
-    if let Some(v) = f.families.get_mut(&FontFamily::Proportional) {
-        v.insert(0, "inter".into());
-    }
-    if let Some(v) = f.families.get_mut(&FontFamily::Monospace) {
-        v.insert(0, "jetbrains-mono".into());
-    }
-    let mut title = vec!["space-grotesk".to_string(), "inter".to_string()];
-    title.extend(proportional.iter().cloned());
-    f.families.insert(title_family(), title);
-    let mut icons = vec!["lucide".to_string(), "inter".to_string()];
-    icons.extend(proportional);
-    f.families.insert(icon_family(), icons);
+    let fam = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+    f.families
+        .insert(FontFamily::Proportional, fam(&["inter", "jetbrains-mono"]));
+    f.families
+        .insert(FontFamily::Monospace, fam(&["jetbrains-mono", "inter"]));
+    f.families.insert(
+        title_family(),
+        fam(&["space-grotesk", "inter", "jetbrains-mono"]),
+    );
+    f.families
+        .insert(icon_family(), fam(&["lucide", "inter", "jetbrains-mono"]));
     f
 }
 
@@ -534,21 +531,13 @@ pub fn paint_backdrop(ctx: &egui::Context) {
         .add(egui::Shape::Mesh(mesh));
 }
 
-/// The window background: the hull colour, a faint lime glow top right (dark
-/// theme only), and an optional fine grid.
+/// The window background: the hull colour and an optional fine grid. (The
+/// house standard keeps glow for the main button only.)
 fn backdrop_mesh(rect: egui::Rect, grid: bool) -> egui::epaint::Mesh {
     use egui::epaint::Mesh;
     let c = pal();
     let mut m = Mesh::default();
     m.add_colored_rect(rect, c.bg);
-    if c.dark {
-        glow(
-            &mut m,
-            egui::pos2(rect.max.x - rect.width() * 0.12, rect.min.y),
-            rect.width() * 0.5,
-            alpha(c.accent, 18),
-        );
-    }
     if !grid {
         return m;
     }
@@ -577,47 +566,6 @@ fn backdrop_mesh(rect: egui::Rect, grid: bool) -> egui::epaint::Mesh {
         y += step;
     }
     m
-}
-
-/// A soft round glow: a fan whose centre is coloured and edge transparent.
-fn glow(m: &mut egui::epaint::Mesh, c: egui::Pos2, r: f32, col: Color32) {
-    use egui::epaint::{Vertex, WHITE_UV};
-    let base = m.vertices.len() as u32;
-    let rings = [(0.0, 1.0), (0.35, 0.7), (0.7, 0.3), (1.0, 0.0)];
-    let seg = 48;
-    for (ri, (f, a)) in rings.iter().enumerate() {
-        let colr = alpha(col, (col.a() as f32 * a) as u8);
-        if ri == 0 {
-            m.vertices.push(Vertex {
-                pos: c,
-                uv: WHITE_UV,
-                color: colr,
-            });
-            continue;
-        }
-        for k in 0..seg {
-            let ang = k as f32 / seg as f32 * std::f32::consts::TAU;
-            m.vertices.push(Vertex {
-                pos: egui::pos2(c.x + r * f * ang.cos(), c.y + r * f * ang.sin()),
-                uv: WHITE_UV,
-                color: colr,
-            });
-        }
-    }
-    let ring = |i: usize| 1 + (i - 1) * seg as usize;
-    for k in 0..seg as u32 {
-        let a = 1 + k;
-        let b = 1 + (k + 1) % seg as u32;
-        m.indices.extend_from_slice(&[base, base + a, base + b]);
-    }
-    for i in 1..rings.len() - 1 {
-        let (r0, r1) = (base + ring(i) as u32, base + ring(i + 1) as u32);
-        for k in 0..seg as u32 {
-            let k1 = (k + 1) % seg as u32;
-            m.indices
-                .extend_from_slice(&[r0 + k, r1 + k, r1 + k1, r0 + k, r1 + k1, r0 + k1]);
-        }
-    }
 }
 
 /// Small corner brackets just inside a card, like a heads-up display.

@@ -10,8 +10,8 @@ body:
     id: version
     attributes:
       label: Version
-      description: Run `stream-preflight --version`, or see Settings › Updates & about.
-      placeholder: 0.1.0-beta.8
+      description: Run `stream-preflight --version`, or see Settings › About & uninstall.
+      placeholder: 0.1.0-beta.11
     validations:
       required: true
   - type: input
@@ -33,7 +33,7 @@ body:
     attributes:
       label: Bug report
       description: |
-        Help › Save report (or `stream-preflight --report`) saves one on your PC. Read it first, then drag the file here.
+        Help › Report a problem › Save to file (or `stream-preflight --report`) saves one on your PC. Read it first, then drag the file here.
         User names, home folders, Steam IDs, scene and source names and addresses are already removed.
   - type: checkboxes
     id: checks

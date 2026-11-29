@@ -229,7 +229,6 @@ fn read_json(ws: &mut WebSocket<TcpStream>) -> Result<Value, String> {
 pub struct SourceInfo {
     /// Real source name, shown only in the app. Bug reports replace it.
     #[serde(skip)]
-    #[allow(dead_code)]
     pub name: String,
     pub kind: String,
     pub kind_label: String,

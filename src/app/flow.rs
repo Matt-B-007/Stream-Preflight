@@ -96,18 +96,16 @@ pub(super) fn matches(query: &str) -> Vec<(&'static str, Cmd)> {
 
 /// What's new, in plain words (the changelog has the technical details).
 pub(super) const WHATS_NEW_SUMMARY: &str =
-    "A round of fixes: 51 bugs found by going through every screen, button and message.";
-pub(super) const WHATS_NEW: [&str; 10] = [
-    "New installs now get the short tour.",
-    "Logging out or shutting down no longer shows \"closed unexpectedly\".",
-    "Dialogs behave like dialogs: Escape closes them, nothing behind them reacts, and they always fit the window.",
-    "The reminder about a saved test recording waits until you're not live or testing.",
-    "Reports hide more (emails, names with spaces) and no longer mistake version numbers for addresses.",
-    "The numbers agree: fix counts, the Setup score (blank until OBS is read) and stream lengths.",
-    "Tidier layout: cards no longer run under the scrollbar, notices don't cover buttons, and small windows fit.",
-    "Help and Settings live top right only, and Help is shorter.",
-    "Fixes and Help use less of your PC when nothing is happening.",
-    "From a terminal: --help lists the options, and --uninstall asks first.",
+    "Fixes, and Preflight does less work in the background while you play.";
+pub(super) const WHATS_NEW: [&str; 8] = [
+    "The upload speed test runs at start-up again for everyone.",
+    "Fixes no longer tells you to use your GPU encoder when OBS already does.",
+    "Skipped frames show during a recording test, not just afterwards.",
+    "Tray and start-up options show what will really happen when they can't be used.",
+    "Lighter on your PC: the encoder check, the OBS check and the waiting Test page all do much less.",
+    "Past streams: the newest 200 are kept, and History opens faster.",
+    "The welcome screen's leftover first page is gone; Get started on Home covers it.",
+    "Versions up to beta.7 can no longer update themselves: reinstall them with the one-line command.",
 ];
 
 /// The tour: 5 short steps.

@@ -220,16 +220,7 @@ impl App {
     pub(super) fn page_header(&mut self, ui: &mut Ui, title: &str) {
         let (left, total) = self.fix_progress();
         let first_time = self.test.is_none() && self.st.game_memory.is_empty();
-        let important = self
-            .analysis
-            .issues
-            .iter()
-            .filter(|i| {
-                !analysis::is_optional(i)
-                    && !self.st.kept_issues.contains(&i.id)
-                    && !self.fixed.contains(&i.id)
-            })
-            .count();
+        let important = self.open_counts().0;
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;

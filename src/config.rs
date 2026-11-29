@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
-pub const SETTINGS_VERSION: u32 = 2;
+pub const SETTINGS_VERSION: u32 = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Style {
@@ -77,6 +77,8 @@ pub struct LastPreflight {
 #[serde(default)]
 pub struct Settings {
     pub settings_version: u32,
+    /// Read from format 2 files only, to tick off "Pick how you stream"; never saved.
+    #[serde(skip_serializing)]
     pub setup_done: bool,
     pub style: Style,
     /// 0 = smooth gameplay, 100 = sharp stream
@@ -313,26 +315,27 @@ impl Settings {
     }
 
     fn migrate(&mut self) {
-        if self.settings_version < SETTINGS_VERSION {
+        if self.settings_version < 3 {
             log::info!(
-                "Migrating settings from format {} to {}",
+                "Updating settings from format {} to {}",
                 self.settings_version,
                 SETTINGS_VERSION
             );
-            self.settings_version = SETTINGS_VERSION;
+            // The old welcome screen's "done" now lives in the Get started hints.
+            if self.setup_done && !self.hints_seen.iter().any(|h| h == "picked_style") {
+                self.hints_seen.push("picked_style".into());
+            }
+            // Earlier versions could save a web view or desktop program as a "game".
+            self.game_memory
+                .retain(|g, _| !crate::hardware::is_not_game(g));
+            self.style_by_game
+                .retain(|g, _| !crate::hardware::is_not_game(g));
+            self.kept_by_game
+                .retain(|g, _| !crate::hardware::is_not_game(g));
         }
+        self.settings_version = SETTINGS_VERSION;
+        self.setup_done = false;
         self.text_scale = self.text_scale.clamp(0.8, 1.6);
-        // Earlier versions could save a web view or desktop program as a "game".
-        let before = self.game_memory.len() + self.style_by_game.len() + self.kept_by_game.len();
-        self.game_memory
-            .retain(|g, _| !crate::hardware::is_not_game(g));
-        self.style_by_game
-            .retain(|g, _| !crate::hardware::is_not_game(g));
-        self.kept_by_game
-            .retain(|g, _| !crate::hardware::is_not_game(g));
-        if self.game_memory.len() + self.style_by_game.len() + self.kept_by_game.len() < before {
-            log::info!("Removed saved entries for programs that aren't games");
-        }
     }
 
     /// Saves through a temporary file and a rename, so a crash or power cut
@@ -599,5 +602,30 @@ mod tests {
             "no temporary file left behind"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn format_2_settings_move_to_format_3() {
+        let mut st: Settings = serde_json::from_str(
+            r#"{"settings_version": 2, "setup_done": true, "hints_seen": []}"#,
+        )
+        .unwrap();
+        st.migrate();
+        assert_eq!(st.settings_version, SETTINGS_VERSION);
+        assert!(st.hints_seen.iter().any(|h| h == "picked_style"));
+        let saved = serde_json::to_string(&st).unwrap();
+        assert!(
+            !saved.contains("setup_done"),
+            "the old flag isn't saved again"
+        );
+        // Format 3 files aren't changed, and nothing is added twice.
+        st.migrate();
+        assert_eq!(
+            st.hints_seen
+                .iter()
+                .filter(|h| *h == "picked_style")
+                .count(),
+            1
+        );
     }
 }

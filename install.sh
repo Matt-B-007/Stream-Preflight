@@ -18,7 +18,6 @@ set -eu
 
 REPO="Matt-B-007/Stream-Preflight"
 API="${STREAM_PREFLIGHT_API:-https://api.github.com/repos/$REPO/releases?per_page=30}"
-LEGACY="${STREAM_PREFLIGHT_DOWNLOADS:-https://raw.githubusercontent.com/$REPO/main/download}"
 ASSET="stream-preflight-linux.gz"
 DEST="${HOME}/.local/bin"
 # The maintainer's public keys (the same two the app trusts).
@@ -126,60 +125,42 @@ if get "$API" "$TMP/releases.json"; then
 fi
 
 if [ -z "$TAG" ]; then
-    [ -z "$WANT" ] || fail "couldn't read GitHub Releases to find version $WANT."
-    # During the move to GitHub Releases, older versions are still in the repository.
-    say "No signed release found on GitHub Releases yet; using the repository's download folder."
-    T="$(date +%s)"
-    get "$LEGACY/version.txt?t=$T" "$TMP/version.txt" || fail "couldn't read GitHub. Check your internet connection and try again."
-    val() { sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*//p" "$TMP/version.txt" | head -n 1 | tr -d '\r' | sed 's/[[:space:]]*$//'; }
-    VER="$(val stable_version)"
-    SUM="$(val stable_sha256)"
-    DIR=""
-    if [ "$BETA" -eq 1 ] || [ -z "$VER" ]; then
-        VER="$(val beta_version)"
-        SUM="$(val beta_sha256)"
-        DIR="beta/"
+    if [ -n "$WANT" ]; then
+        fail "couldn't find version $WANT on GitHub Releases."
     fi
-    VER="${VER#v}"
-    [ -n "$VER" ] || fail "no version is available yet."
-    [ "$SOURCE" -eq 0 ] || fail "--from-source needs a release on GitHub Releases."
+    fail "couldn't read GitHub Releases. Check your internet connection and try again."
+fi
+VER="${TAG#v}"
+# The folder GitHub lists for this release's files.
+BASE="$(grep "/releases/download/$TAG/SHA256SUMS\$" "$TMP/urls" | head -n 1)"
+BASE="${BASE%/SHA256SUMS}"
+if [ "$SOURCE" -eq 1 ]; then
+    command -v cargo >/dev/null 2>&1 || fail "--from-source needs Rust (on Arch: sudo pacman -S --needed rustup, then rustup default stable)."
+    command -v tar >/dev/null 2>&1 || fail "--from-source needs tar."
+    say "Building Stream Preflight v$VER from source (this takes a few minutes)..."
+    get "https://github.com/$REPO/archive/refs/tags/$TAG.tar.gz" "$TMP/src.tar.gz" || fail "couldn't download the source."
+    mkdir -p "$TMP/src"
+    tar -xzf "$TMP/src.tar.gz" -C "$TMP/src" --strip-components=1
+    (cd "$TMP/src" && cargo build --release --locked) || fail "the build failed."
+    cp "$TMP/src/target/release/stream-preflight" "$TMP/stream-preflight"
+else
     say "Installing Stream Preflight v$VER..."
-    get "$LEGACY/$DIR$ASSET?t=$T" "$TMP/$ASSET" || fail "couldn't download the program. Try again in a few minutes."
+    get "$BASE/SHA256SUMS" "$TMP/SHA256SUMS" || fail "couldn't download SHA256SUMS."
+    get "$BASE/SHA256SUMS.minisig" "$TMP/SHA256SUMS.minisig" || fail "couldn't download the signature."
+    if command -v minisign >/dev/null 2>&1; then
+        if minisign -V -q -P "$KEY_PRIMARY" -m "$TMP/SHA256SUMS" >/dev/null 2>&1 || minisign -V -q -P "$KEY_BACKUP" -m "$TMP/SHA256SUMS" >/dev/null 2>&1; then
+            say "Signature checked."
+        else
+            fail "the release isn't signed by Stream Preflight's maintainer, so nothing was installed."
+        fi
+    else
+        say "Note: minisign isn't installed, so only the checksum is checked (on Arch: sudo pacman -S minisign)."
+    fi
+    get "$BASE/$ASSET" "$TMP/$ASSET" || fail "couldn't download the program. Try again in a few minutes."
+    SUM="$(awk -v f="$ASSET" '$2 == f || $2 == "*" f { print $1 }' "$TMP/SHA256SUMS")"
+    [ "${#SUM}" -eq 64 ] || fail "SHA256SUMS doesn't list the program."
     got="$(sha256sum "$TMP/$ASSET" | awk '{print $1}')"
     [ "$got" = "$SUM" ] || fail "the download didn't match its checksum, so nothing was installed."
-else
-    VER="${TAG#v}"
-    # The folder GitHub lists for this release's files.
-    BASE="$(grep "/releases/download/$TAG/SHA256SUMS\$" "$TMP/urls" | head -n 1)"
-    BASE="${BASE%/SHA256SUMS}"
-    if [ "$SOURCE" -eq 1 ]; then
-        command -v cargo >/dev/null 2>&1 || fail "--from-source needs Rust (on Arch: sudo pacman -S --needed rustup, then rustup default stable)."
-        command -v tar >/dev/null 2>&1 || fail "--from-source needs tar."
-        say "Building Stream Preflight v$VER from source (this takes a few minutes)..."
-        get "https://github.com/$REPO/archive/refs/tags/$TAG.tar.gz" "$TMP/src.tar.gz" || fail "couldn't download the source."
-        mkdir -p "$TMP/src"
-        tar -xzf "$TMP/src.tar.gz" -C "$TMP/src" --strip-components=1
-        (cd "$TMP/src" && cargo build --release --locked) || fail "the build failed."
-        cp "$TMP/src/target/release/stream-preflight" "$TMP/stream-preflight"
-    else
-        say "Installing Stream Preflight v$VER..."
-        get "$BASE/SHA256SUMS" "$TMP/SHA256SUMS" || fail "couldn't download SHA256SUMS."
-        get "$BASE/SHA256SUMS.minisig" "$TMP/SHA256SUMS.minisig" || fail "couldn't download the signature."
-        if command -v minisign >/dev/null 2>&1; then
-            if minisign -V -q -P "$KEY_PRIMARY" -m "$TMP/SHA256SUMS" >/dev/null 2>&1 || minisign -V -q -P "$KEY_BACKUP" -m "$TMP/SHA256SUMS" >/dev/null 2>&1; then
-                say "Signature checked."
-            else
-                fail "the release isn't signed by Stream Preflight's maintainer, so nothing was installed."
-            fi
-        else
-            say "Note: minisign isn't installed, so only the checksum is checked (on Arch: sudo pacman -S minisign)."
-        fi
-        get "$BASE/$ASSET" "$TMP/$ASSET" || fail "couldn't download the program. Try again in a few minutes."
-        SUM="$(awk -v f="$ASSET" '$2 == f || $2 == "*" f { print $1 }' "$TMP/SHA256SUMS")"
-        [ "${#SUM}" -eq 64 ] || fail "SHA256SUMS doesn't list the program."
-        got="$(sha256sum "$TMP/$ASSET" | awk '{print $1}')"
-        [ "$got" = "$SUM" ] || fail "the download didn't match its checksum, so nothing was installed."
-    fi
 fi
 
 if [ ! -f "$TMP/stream-preflight" ]; then
@@ -201,7 +182,7 @@ mkdir -p "$DEST"
 install -m 755 "$TMP/stream-preflight" "$DEST/stream-preflight.new"
 mv -f "$DEST/stream-preflight.new" "$DEST/stream-preflight"
 
-# Menu entry and icon; also removes the old "Stream Pre-Flight Check" file.
+# Menu entry and icon.
 "$DEST/stream-preflight" --install
 
 case ":${PATH}:" in

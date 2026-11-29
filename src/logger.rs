@@ -132,8 +132,6 @@ pub fn init_named(name: &str) {
     let cur = dir.join(format!("{name}.log"));
     // Each session starts a new file.
     rotate(&cur);
-    // Older versions kept one "previous" file.
-    let _ = std::fs::remove_file(dir.join(format!("{name}.previous.log")));
     let file = open_new(&cur);
     let logger = LOGGER.get_or_init(|| Logger {
         inner: Mutex::new(Inner {
@@ -254,9 +252,8 @@ pub fn install_crash_handler() {
             .unwrap_or("unnamed")
             .to_string();
         let body = crate::util::scrub(&format!(
-            "Stream Preflight crash\nversion: {} ({})\ntime: {}\nthread: {}\nwas doing: {}\nwhere: {}\nmessage: {}\n\nrecent log:\n{}\n",
+            "Stream Preflight crash\nversion: {}\ntime: {}\nthread: {}\nwas doing: {}\nwhere: {}\nmessage: {}\n\nrecent log:\n{}\n",
             crate::util::VERSION,
-            crate::util::BUILD_LABEL,
             crate::util::now_local(),
             thread,
             what,

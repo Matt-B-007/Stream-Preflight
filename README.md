@@ -50,7 +50,7 @@ If any of these fails, nothing changes. A release that doesn't have its signatur
 - **Switch back to stable** installs the latest stable version, even if it's older than your beta.
 - Installed with a package manager (in `/usr` or `/opt`)? Update with the package manager instead, for example `paru -Syu`.
 
-Versions up to beta.7 update from the repository's `download/` folder. beta.8 is published there one last time so they can reach it; after that, every update comes from GitHub Releases.
+Versions up to beta.7 can't update by themselves any more: reinstall with the one-line command above.
 
 ## Command line
 

@@ -120,6 +120,8 @@ pub struct TestState {
     /// What OBS is doing while Preflight waits (for the checklist).
     pub rec_active: bool,
     pub stream_active: bool,
+    /// Frames OBS skipped for encoding lag since measuring began, in percent.
+    pub skipped_pct: Option<f32>,
 }
 
 pub struct TestHandle {
@@ -160,6 +162,7 @@ pub fn start(cfg: TestConfig, ctx: eframe::egui::Context) -> TestHandle {
         target: cfg.target_secs,
         rec_active: false,
         stream_active: false,
+        skipped_pct: None,
     }));
     let stop = Arc::new(AtomicBool::new(false));
     let (st, sp) = (state.clone(), stop.clone());
@@ -211,6 +214,7 @@ fn run(
         ctx.request_repaint();
         let wait = Instant::now();
         let mut seen: Option<(bool, bool)> = None;
+        let mut hint_shown = false;
         loop {
             if stop.load(Ordering::Relaxed) {
                 return Err(CANCELLED.into());
@@ -235,15 +239,19 @@ fn run(
             if rec && (!cfg.need_stream || streaming) {
                 break;
             }
-            // Redraw only when something changed (the spinner ticks by itself once a second).
-            if seen != Some((rec, streaming)) {
+            // Redraw only when something changed, and once at 20 s for the
+            // "Still waiting" hint. The page itself doesn't redraw while waiting.
+            let hint_due = !hint_shown && wait.elapsed().as_secs_f32() > 20.0;
+            if seen != Some((rec, streaming)) || hint_due {
                 seen = Some((rec, streaming));
+                hint_shown |= hint_due;
                 ctx.request_repaint();
             }
             if wait.elapsed().as_secs_f32() > WAIT_FOR_RECORD_SECONDS {
                 return Err("Stopped watching for a recording after an hour.".into());
             }
-            std::thread::sleep(Duration::from_millis(500));
+            // Once a second is quick enough to start measuring as you press Record.
+            std::thread::sleep(Duration::from_secs(1));
         }
         let _ = c.subscribe_volume(true);
         c.events.clear();
@@ -398,6 +406,18 @@ fn run(
                     }
                     if let Some(x) = v["cpuUsage"].as_f64() {
                         obs_cpu.push(x as f32);
+                    }
+                    if let Some(f) = first_stats.as_ref() {
+                        let n = |j: &serde_json::Value, k: &str| j[k].as_u64().unwrap_or(0);
+                        let total =
+                            n(&v, "outputTotalFrames").saturating_sub(n(f, "outputTotalFrames"));
+                        let skip = n(&v, "outputSkippedFrames")
+                            .saturating_sub(n(f, "outputSkippedFrames"));
+                        if total > 0
+                            && let Ok(mut g) = st.lock()
+                        {
+                            g.skipped_pct = Some(skip as f32 * 100.0 / total as f32);
+                        }
                     }
                     last_stats = Some(v);
                 }

@@ -243,47 +243,48 @@ impl App {
                         ui.label(RichText::new("No tray found on this desktop").color(pal().muted));
                     }
                 });
-                save |= ui
-                    .checkbox(&mut self.st.minimize_to_tray, "Minimize to the tray")
-                    .changed();
-                ui.horizontal(|ui| {
-                    ui.label("Close button:");
-                    if ui
-                        .radio(!self.st.close_to_tray, "Quits Preflight")
-                        .clicked()
-                    {
-                        self.st.close_to_tray = false;
-                        save = true;
-                    }
-                    if ui
-                        .radio(self.st.close_to_tray, "Goes to the tray")
-                        .clicked()
-                    {
-                        self.st.close_to_tray = true;
-                        save = true;
-                    }
+                // Without a tray these do nothing, so they show what will happen instead.
+                let has_tray = self.tray.is_some();
+                save |= checkbox_if(
+                    ui,
+                    has_tray,
+                    &mut self.st.minimize_to_tray,
+                    false,
+                    "Minimize to the tray",
+                    "No tray found on this desktop",
+                );
+                let close_to_tray = self.st.close_to_tray && has_tray;
+                let live_opens = self.st.live_opens_window || !has_tray;
+                ui.add_enabled_ui(has_tray, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label("Close button:");
+                        if ui.radio(!close_to_tray, "Quits Preflight").clicked() {
+                            self.st.close_to_tray = false;
+                            save = true;
+                        }
+                        if ui.radio(close_to_tray, "Goes to the tray").clicked() {
+                            self.st.close_to_tray = true;
+                            save = true;
+                        }
+                    });
                 });
                 save |= ui.checkbox(&mut self.st.tray_notifications, "Notifications when a test finishes, a stream ends, or the test flag may still be on").changed();
                 ui.add_space(6.0);
-                ui.label(RichText::new("When you go live").strong());
-                ui.horizontal(|ui| {
-                    if ui
-                        .radio(
-                            !self.st.live_opens_window,
-                            "Stay in the tray (the icon turns lime)",
-                        )
-                        .clicked()
-                    {
-                        self.st.live_opens_window = false;
-                        save = true;
-                    }
-                    if ui
-                        .radio(self.st.live_opens_window, "Open the Live page")
-                        .clicked()
-                    {
-                        self.st.live_opens_window = true;
-                        save = true;
-                    }
+                ui.add_enabled_ui(has_tray, |ui| {
+                    ui.label(RichText::new("When you go live").strong());
+                    ui.horizontal(|ui| {
+                        if ui
+                            .radio(!live_opens, "Stay in the tray (the icon turns lime)")
+                            .clicked()
+                        {
+                            self.st.live_opens_window = false;
+                            save = true;
+                        }
+                        if ui.radio(live_opens, "Open the Live page").clicked() {
+                            self.st.live_opens_window = true;
+                            save = true;
+                        }
+                    });
                 });
                 if !self.can_hide {
                     theme::small(
@@ -305,11 +306,14 @@ impl App {
                         "Start Preflight when you log in",
                     )
                     .changed();
-                ui.add_enabled_ui(self.st.start_at_login, |ui| {
-                    login_changed |= ui
-                        .checkbox(&mut self.st.start_in_tray, "Start in the tray (no window)")
-                        .changed();
-                });
+                login_changed |= checkbox_if(
+                    ui,
+                    self.st.start_at_login,
+                    &mut self.st.start_in_tray,
+                    false,
+                    "Start in the tray (no window)",
+                    "Turn on Start Preflight when you log in first",
+                );
                 if login_changed {
                     save = true;
                     match crate::desktop::set_autostart(
@@ -508,10 +512,6 @@ impl App {
                     }
                     self.connect_obs(ctx);
                 }
-                theme::small(
-                    ui,
-                    "Streamlabs Desktop and Meld Studio support is coming in a later build.",
-                );
             });
             ui.add_space(10.0);
         }
@@ -648,13 +648,14 @@ impl App {
                     });
                     theme::small(ui, "System follows your desktop's light or dark setting.");
                     // Reduce motion turns the grid off, so the box can't be changed then.
-                    let mut changed = ui
-                        .add_enabled(
-                            !self.st.reduce_motion,
-                            egui::Checkbox::new(&mut self.st.backdrop_grid, "Background grid"),
-                        )
-                        .on_disabled_hover_text("Off while Reduce motion is on")
-                        .changed();
+                    let mut changed = checkbox_if(
+                        ui,
+                        !self.st.reduce_motion,
+                        &mut self.st.backdrop_grid,
+                        false,
+                        "Background grid",
+                        "Off while Reduce motion is on",
+                    );
                     changed |= ui
                         .checkbox(
                             &mut self.st.reduce_motion,
@@ -787,10 +788,9 @@ impl App {
                 theme::card(ui, |ui| {
                     ui.label(RichText::new("Updates").size(16.0).strong());
                     ui.label(format!(
-                        "{} v{} · {}",
+                        "{} v{}",
                         crate::util::APP_NAME,
-                        crate::util::VERSION,
-                        crate::util::BUILD_LABEL
+                        crate::util::VERSION
                     ));
                     save |= ui
                         .checkbox(&mut self.st.updates_auto, "Check for updates once a day")
@@ -1071,36 +1071,53 @@ impl App {
                     ui.add_space(4.0);
                     ui.label(RichText::new("Storage used by Preflight").strong());
                     let d = crate::util::dirs();
-                    let size_of = |p: &std::path::Path| -> (usize, u64) {
-                        std::fs::read_dir(p)
-                            .map(|rd| {
-                                rd.flatten()
-                                    .filter_map(|e| e.metadata().ok())
-                                    .filter(|m| m.is_file())
-                                    .fold((0usize, 0u64), |(n, b), m| (n + 1, b + m.len()))
-                            })
-                            .unwrap_or((0, 0))
-                    };
+                    let rows = [
+                        ("Bug reports", d.reports.clone(), "Deleted after 14 days"),
+                        (
+                            "Logs",
+                            d.logs.clone(),
+                            "1 MB per file, the last 3 kept for the app and for the tray",
+                        ),
+                        (
+                            "Viewer preview frames",
+                            d.previews.clone(),
+                            "Latest test only",
+                        ),
+                        (
+                            "Saved results per game",
+                            d.tests.clone(),
+                            "One small file per game",
+                        ),
+                        (
+                            "Past streams",
+                            d.streams.clone(),
+                            "Stream summaries, the last 200 kept",
+                        ),
+                    ];
+                    // Folder sizes change rarely: read them every 5 seconds, not every frame.
+                    let now = ui.input(|i| i.time);
+                    if self
+                        .storage_sizes
+                        .as_ref()
+                        .is_none_or(|(at, _)| now - at > 5.0)
+                    {
+                        let sizes = rows
+                            .iter()
+                            .map(|(name, dir, _)| folder_size(dir, *name == "Logs"))
+                            .collect();
+                        self.storage_sizes = Some((now, sizes));
+                    }
+                    let sizes = self
+                        .storage_sizes
+                        .as_ref()
+                        .map(|(_, v)| v.clone())
+                        .unwrap_or_default();
                     egui::Grid::new("storage")
                         .num_columns(3)
                         .spacing([16.0, 4.0])
                         .show(ui, |ui| {
-                            for (name, dir, note) in [
-                                ("Bug reports", d.reports.clone(), "Deleted after 14 days"),
-                                ("Logs", d.logs.clone(), "1 MB per file, the last 3 kept"),
-                                (
-                                    "Viewer preview frames",
-                                    d.previews.clone(),
-                                    "Latest test only",
-                                ),
-                                (
-                                    "Saved results per game",
-                                    d.tests.clone(),
-                                    "One small file per game",
-                                ),
-                                ("Past streams", d.streams.clone(), "Stream summaries"),
-                            ] {
-                                let (n, b) = size_of(&dir);
+                            for (i, &(name, ref dir, note)) in rows.iter().enumerate() {
+                                let (n, b) = sizes.get(i).copied().unwrap_or((0, 0));
                                 ui.label(RichText::new(name).color(pal().text_soft));
                                 ui.label(format!(
                                     "{n} file{} · {}",
@@ -1110,7 +1127,7 @@ impl App {
                                 ui.horizontal(|ui| {
                                     theme::small(ui, note);
                                     if n > 0 && small_btn(ui, "Open").clicked() {
-                                        report::open_folder(&dir);
+                                        report::open_folder(dir);
                                     }
                                 });
                                 ui.end_row();
@@ -1205,7 +1222,7 @@ impl App {
                                         undo::Undo::History { stash },
                                     );
                                 }
-                                self.streams.clear();
+                                self.set_streams(Vec::new());
                                 self.preview = None;
                                 self.preview_tex.clear();
                                 self.confirm_clear = false;
@@ -1259,12 +1276,6 @@ impl App {
                             },
                         );
                         theme::small(ui, format!("Goes to {target}"));
-                        if crate::install::old_program().is_some() {
-                            ui.checkbox(
-                                &mut self.install_remove_old,
-                                "Also remove the old \"Stream Pre-Flight Check\" program file",
-                            );
-                        }
                         match &self.install_result {
                             Some(Ok(p)) => {
                                 ui.label(RichText::new("Installed.").color(pal().success));
@@ -1281,8 +1292,7 @@ impl App {
                             }
                             None => {
                                 if outlined(ui, "Install for this user").clicked() {
-                                    self.install_result =
-                                        Some(crate::install::install(self.install_remove_old));
+                                    self.install_result = Some(crate::install::install());
                                 }
                             }
                         }
@@ -1327,10 +1337,9 @@ impl App {
         theme::card(ui, |ui| {
             ui.label(RichText::new("About").size(16.0).strong());
             ui.label(format!(
-                "{} v{} · {}",
+                "{} v{}",
                 crate::util::APP_NAME,
-                crate::util::VERSION,
-                crate::util::BUILD_LABEL
+                crate::util::VERSION
             ));
             theme::small(
                 ui,
@@ -1370,4 +1379,18 @@ impl App {
             }
         });
     }
+}
+
+/// Number of files and total bytes in one folder (not counting sub-folders).
+/// With `logs_only`, only the .log files count, not the app's marker files.
+fn folder_size(dir: &std::path::Path, logs_only: bool) -> (usize, u64) {
+    std::fs::read_dir(dir)
+        .map(|rd| {
+            rd.flatten()
+                .filter(|e| !logs_only || e.path().extension().is_some_and(|x| x == "log"))
+                .filter_map(|e| e.metadata().ok())
+                .filter(|m| m.is_file())
+                .fold((0usize, 0u64), |(n, b), m| (n + 1, b + m.len()))
+        })
+        .unwrap_or((0, 0))
 }

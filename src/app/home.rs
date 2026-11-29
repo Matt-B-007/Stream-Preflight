@@ -4,7 +4,7 @@
 use super::*;
 
 // ---------------------------------------------------------------------------
-// Home, the top status bar and the simple sidebar (v0.1.0-beta.5)
+// Home, the top status bar and the simple sidebar
 
 /// One step of the Get started card.
 pub(super) struct StartStep {
@@ -95,9 +95,18 @@ pub(super) fn start_row(ui: &mut Ui, n: usize, s: &StartStep, primary: bool) -> 
     clicked
 }
 
-pub(super) fn home_stat(ui: &mut Ui, label: &str, value: &str, sub: &str) {
+/// Width of each stat in a row of `n` (at most `max`), so the row never runs
+/// past its card.
+fn stat_width(ui: &Ui, n: usize, max: f32) -> f32 {
+    // Each stat is followed by 12 px of space plus the normal gap between items.
+    let gap = 12.0 + ui.spacing().item_spacing.x * 2.0;
+    (ui.available_width() / n as f32 - gap).clamp(60.0, max)
+}
+
+pub(super) fn home_stat(ui: &mut Ui, w: f32, label: &str, value: &str, sub: &str) {
     ui.vertical(|ui| {
-        ui.set_min_width(130.0);
+        ui.set_min_width(w);
+        ui.set_max_width(w);
         ui.label(theme::caps(label, 12.0, pal().muted));
         // Numbers in the number font; words ("Mostly smooth") in the text
         // font, which is narrower, so they don't run into the next column.
@@ -115,8 +124,7 @@ pub(super) fn home_stat(ui: &mut Ui, label: &str, value: &str, sub: &str) {
 
 impl App {
     pub(super) fn start_steps(&self) -> Vec<StartStep> {
-        let style_done =
-            self.st.setup_done || self.st.hints_seen.iter().any(|h| h == "picked_style");
+        let style_done = self.st.hints_seen.iter().any(|h| h == "picked_style");
         let platforms = if self.st.platforms.is_empty() {
             self.st.platform.name().to_string()
         } else {
@@ -174,13 +182,11 @@ impl App {
     pub(super) fn home_act(&mut self, a: HomeAct) {
         match a {
             HomeAct::PickStyle => {
-                self.setup_single = Some(3);
-                self.setup_screen = 3;
+                self.setup_page = SetupPage::HowYouStream;
                 self.go(Screen::Setup);
             }
             HomeAct::ConnectObs => {
-                self.setup_single = Some(2);
-                self.setup_screen = 2;
+                self.setup_page = SetupPage::ConnectObs;
                 self.go(Screen::Setup);
             }
             HomeAct::Games => self.home_games_open = !self.home_games_open,
@@ -310,9 +316,9 @@ impl App {
                     "Only reads. Never changes OBS or game settings, never touches anti-cheat, sends nothing unless you choose to.",
                 );
             });
-            if let Some(s) = self.streams.first().cloned() {
+            if !self.streams.is_empty() {
                 ui.add_space(12.0);
-                self.home_last_stream(ui, &s);
+                self.home_last_stream(ui);
             }
         }
         if let Some(a) = act {
@@ -497,9 +503,11 @@ impl App {
                     } else {
                         0.0
                     };
+                    let w = stat_width(ui, 3, 130.0);
                     ui.horizontal(|ui| {
                         home_stat(
                             ui,
+                            w,
                             "Skipped",
                             &format!("{skipped:.1}%"),
                             if skipped < 0.1 {
@@ -510,6 +518,7 @@ impl App {
                         );
                         home_stat(
                             ui,
+                            w,
                             "GPU",
                             &t.gpu_avg
                                 .map(|g| format!("{g:.0}%"))
@@ -518,6 +527,7 @@ impl App {
                         );
                         home_stat(
                             ui,
+                            w,
                             "Length",
                             &crate::streamwatch::fmt_t(t.seconds),
                             "of measuring",
@@ -526,17 +536,20 @@ impl App {
                 }
             });
         });
-        if let Some(s) = self.streams.first().cloned() {
+        if !self.streams.is_empty() {
             ui.add_space(12.0);
-            self.home_last_stream(ui, &s);
+            self.home_last_stream(ui);
         }
         if let Some(g) = go {
             self.pending_act = Some(g);
         }
     }
 
-    pub(super) fn home_last_stream(&mut self, ui: &mut Ui, s: &crate::streamwatch::StreamLog) {
-        let p = crate::streamwatch::summarize(s);
+    pub(super) fn home_last_stream(&mut self, ui: &mut Ui) {
+        let (Some(s), Some(p)) = (self.streams.first(), self.stream_sums.first()) else {
+            return;
+        };
+        let started = s.started_at;
         let mut open = false;
         theme::card(ui, |ui| {
             ui.horizontal(|ui| {
@@ -547,26 +560,35 @@ impl App {
                     }
                 });
             });
+            let w = stat_width(ui, 4, 200.0);
             ui.horizontal(|ui| {
                 home_stat(
                     ui,
+                    w,
                     "Result",
                     &p.grade,
                     &format!(
                         "{} · {}",
-                        history::fmt_time(s.started_at),
+                        history::fmt_time(started),
                         crate::streamwatch::fmt_duration(p.duration)
                     ),
                 );
                 home_stat(
                     ui,
+                    w,
                     "Dropped",
                     &format!("{:.2}%", p.net_frac * 100.0),
                     "internet",
                 );
-                home_stat(ui, "Bitrate", &format!("{:.0}", p.avg_kbps), "kbps average");
+                home_stat(
+                    ui,
+                    w,
+                    "Bitrate",
+                    &format!("{:.0}", p.avg_kbps),
+                    "kbps average",
+                );
                 if let Some(r) = &p.recording {
-                    home_stat(ui, "Recording", "On", r);
+                    home_stat(ui, w, "Recording", "On", r);
                 }
             });
         });

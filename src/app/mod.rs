@@ -73,6 +73,15 @@ struct Compare {
     after: TestResult,
 }
 
+/// How many past streams History lets you open (the newest ones).
+const OPEN_STREAMS: usize = 20;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SetupPage {
+    ConnectObs,
+    HowYouStream,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Screen {
     /// The overview: Get started, then one plain answer and the latest results.
@@ -168,7 +177,7 @@ pub struct App {
     /// Every video encoder on the PC and who's using it (refreshed while
     /// Your setup or a test is on screen).
     encoders: Vec<crate::encoders::EncoderInfo>,
-    enc_rx: Option<std::sync::mpsc::Receiver<Vec<crate::encoders::EncoderInfo>>>,
+    enc_watch: Option<crate::encoders::Watcher>,
     enc_next: f64,
     encodes_seen: Vec<crate::encoders::EncSession>,
     /// Platforms whose private test mode the user has set up this session.
@@ -177,9 +186,14 @@ pub struct App {
     st: Settings,
     password: String,
     screen: Screen,
-    setup_screen: u8,
-    /// A single page of the old welcome opened from Home (2 = connect OBS, 3 = how you stream).
-    setup_single: Option<u8>,
+    /// Which Get started page the Setup screen shows.
+    setup_page: SetupPage,
+    /// Settings › Privacy folder sizes, and when they were read.
+    storage_sizes: Option<(f64, Vec<(usize, u64)>)>,
+    /// Games with saved results, refreshed by recompute.
+    saved_list: Vec<String>,
+    /// Each saved game's test and its file time, so recompute only re-reads changed files.
+    game_tests: std::collections::HashMap<String, (std::time::SystemTime, TestResult)>,
     home_games_open: bool,
     step: u8,
     hw: Option<HardwareInfo>,
@@ -191,14 +205,16 @@ pub struct App {
     net: Option<NetResult>,
     test: Option<TestResult>,
     test_handle: Option<TestHandle>,
-    watch_paused: bool,
     watch_retry_at: f64,
     want_new_test: bool,
-    analysis: Analysis,
+    /// Shared, so a page can hold it while drawing without copying it every frame.
+    analysis: std::rc::Rc<Analysis>,
     scan: Option<ScanJob>,
     first_scan_done: bool,
     last_scan: Option<i64>,
     poll: Option<PollJob>,
+    /// The thread polls run on (started with the first poll).
+    poll_worker: Option<std::sync::mpsc::Sender<state::SysJob>>,
     poll_next: f64,
     // Fix step
     fix_queue: Vec<Issue>,
@@ -285,7 +301,6 @@ pub struct App {
     update_install: Option<Receiver<Result<std::path::PathBuf, String>>>,
     update_done: Option<Result<std::path::PathBuf, String>>,
     install_result: Option<Result<std::path::PathBuf, String>>,
-    install_remove_old: bool,
     open_uninstall: bool,
     stable_confirm: bool,
     /// Go back: the version kept from before the last update, the confirm
@@ -294,8 +309,6 @@ pub struct App {
     rollback_confirm: bool,
     rollback_rx: Option<Receiver<Result<(String, std::path::PathBuf), String>>>,
     rollback_done: Option<Result<(String, std::path::PathBuf), String>>,
-    /// "Later" in the update dialog (this session only).
-    update_later: bool,
     /// The update dialog is open.
     update_dialog: bool,
     /// Help menu windows.
@@ -313,7 +326,6 @@ pub struct App {
     /// "Stream Preflight closed unexpectedly last time".
     crash_notice: Option<crate::logger::Unclean>,
     show_recording_popup: bool,
-    pending_crashes: usize,
     confirm_clear: bool,
     setup_name: String,
     // Viewer preview
@@ -334,8 +346,11 @@ pub struct App {
     own_usage: Option<(f32, f32)>,
     own_sys: Option<sysinfo::System>,
     own_next: f64,
-    stream_notice: Option<crate::streamwatch::StreamLog>,
+    /// "Your stream ended" banner: its text and colour, until it's dismissed.
+    stream_notice: Option<(String, Color32)>,
     streams: Vec<crate::streamwatch::StreamLog>,
+    /// Each past stream's summary, same order as `streams`.
+    stream_sums: Vec<crate::streamwatch::PostFlight>,
     stream_sel: usize,
 }
 
@@ -359,7 +374,6 @@ impl eframe::App for App {
         if self.screen == Screen::Preflight && self.step == 2 {
             let need = self.test_handle.is_none()
                 && (self.test.is_none() || self.want_new_test)
-                && !self.watch_paused
                 && now >= self.watch_retry_at;
             let connected = self.obs.as_ref().map(|o| o.connected).unwrap_or(false);
             if need && connected && self.scan.is_none() {
@@ -374,9 +388,7 @@ impl eframe::App for App {
             .as_ref()
             .map(|h| h.phase() == Phase::Measuring)
             .unwrap_or(false);
-        if let Some(rx) = &self.enc_rx
-            && let Ok(list) = rx.try_recv()
-        {
+        if let Some(list) = self.enc_watch.as_mut().and_then(|w| w.take()) {
             if measuring_now {
                 for e in &list {
                     for s in &e.sessions {
@@ -387,22 +399,21 @@ impl eframe::App for App {
                 }
             }
             self.encoders = list;
-            self.enc_rx = None;
         }
         if !minimized
-            && self.enc_rx.is_none()
+            && !self.enc_watch.as_ref().is_some_and(|w| w.busy())
             && now >= self.enc_next
             && (self.screen == Screen::Results || measuring_now)
-            && let Some(hw) = self.hw.clone()
+            && let Some(hw) = self.hw.as_ref()
         {
-            let (tx, rx) = std::sync::mpsc::channel();
-            self.enc_rx = Some(rx);
+            if self.enc_watch.is_none() {
+                let c = ctx.clone();
+                self.enc_watch = crate::encoders::Watcher::start(move || c.request_repaint());
+            }
+            if let Some(w) = self.enc_watch.as_mut() {
+                w.ask(hw);
+            }
             self.enc_next = now + 5.0;
-            let c = ctx.clone();
-            std::thread::spawn(move || {
-                let _ = tx.send(crate::encoders::snapshot(&hw));
-                c.request_repaint();
-            });
         }
         let watching_change = self
             .confirm
@@ -422,16 +433,20 @@ impl eframe::App for App {
             self.poll_next = now + 10.0;
             self.start_poll(ctx);
         }
-        if self.scan.is_some()
-            || self.test_handle.is_some()
-            || self.poll.is_some()
-            || (self.screen == Screen::Preflight && self.step == 2)
-        {
+        // Wake only when something is due. Background jobs (scan results, the
+        // test's measuring seconds, polls, encoder readings) wake the window
+        // themselves when they have news.
+        if self.scan.is_some() {
+            // The upload test's progress bar.
             theme::repaint_in(ctx, 1000);
-        } else if self.screen == Screen::Preflight && self.step >= 3 {
-            // Fixes only needs to wake for the next OBS check (every 10 s);
-            // redrawing every second kept an idle page busy.
-            theme::repaint_in(ctx, 5000);
+        } else if !minimized
+            && !measuring_now
+            && self.live.is_none()
+            && ((self.screen == Screen::Preflight && self.step >= 2) || watching_change)
+        {
+            // The next OBS and game check (none while measuring).
+            let ms = ((self.poll_next - now).max(0.5) * 1000.0) as u64;
+            theme::repaint_in(ctx, ms);
         }
     }
 

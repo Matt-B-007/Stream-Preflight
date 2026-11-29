@@ -20,8 +20,6 @@ pub fn one_core(pct_of_all: f32) -> String {
     }
 }
 
-pub const BUILD_LABEL: &str = "Beta 10";
-
 /// Folders the app is allowed to write to. Everything lives under the
 /// user's normal per-app data folder; nothing is written anywhere else.
 pub struct Dirs {
@@ -61,9 +59,7 @@ fn base_folders() -> Option<(PathBuf, PathBuf, PathBuf)> {
 
 #[cfg(not(target_os = "linux"))]
 fn base_folders() -> Option<(PathBuf, PathBuf, PathBuf)> {
-    let base = directories::ProjectDirs::from("", "", "StreamPreflight");
-    migrate_old_folders(&base);
-    let p = base?;
+    let p = directories::ProjectDirs::from("", "", "StreamPreflight")?;
     let data = p.data_dir().to_path_buf();
     Some((
         p.config_dir().to_path_buf(),
@@ -838,42 +834,6 @@ pub fn fmt_bytes(b: u64) -> String {
         format!("{:.0} KB", (b as f64 / 1024.0).max(1.0))
     } else {
         "0 KB".into()
-    }
-}
-
-/// The app used to be called "Stream Pre-Flight Check". The first time the new
-/// name runs, its settings, saved password, history and stream summaries are
-/// moved over so nothing is lost. Only ever Preflight's own folders.
-#[cfg(not(target_os = "linux"))]
-fn migrate_old_folders(new: &Option<directories::ProjectDirs>) {
-    let Some(new) = new else { return };
-    let Some(old) = directories::ProjectDirs::from("", "", "StreamPreFlightCheck") else {
-        return;
-    };
-    let pairs = [
-        (
-            old.config_dir().to_path_buf(),
-            new.config_dir().to_path_buf(),
-        ),
-        (old.data_dir().to_path_buf(), new.data_dir().to_path_buf()),
-    ];
-    for (from, to) in pairs {
-        if from == to || !from.exists() || to.exists() {
-            continue;
-        }
-        if let Some(parent) = to.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-        // Rename works on the same drive; copy as a fallback.
-        if std::fs::rename(&from, &to).is_err() {
-            let _ = copy_dir(&from, &to);
-        }
-    }
-    // On Windows config and data share one parent folder; tidy the empty old one.
-    if let Some(p) = old.config_dir().parent()
-        && p.to_string_lossy().contains("StreamPreFlightCheck")
-    {
-        let _ = std::fs::remove_dir(p);
     }
 }
 

@@ -119,14 +119,36 @@ fn kind_for(vendor: Vendor) -> Option<&'static str> {
     })
 }
 
-/// A friendly name for a program using the encoder.
-fn app_name(pid: u32, sys: &Option<sysinfo::System>) -> String {
-    let raw = sys
-        .as_ref()
-        .and_then(|s| s.process(sysinfo::Pid::from_u32(pid)))
-        .map(|p| p.name().to_string_lossy().to_lowercase())
-        .unwrap_or_default();
-    friendly(&raw)
+/// Looks up program names by process id, only for the few programs using an
+/// encoder (not the whole process list).
+#[derive(Default)]
+struct Names {
+    #[cfg(windows)]
+    sys: Option<sysinfo::System>,
+}
+
+impl Names {
+    /// A friendly name for a program using the encoder.
+    fn get(&mut self, pid: u32) -> String {
+        #[cfg(not(windows))]
+        let raw = std::fs::read_to_string(format!("/proc/{pid}/comm"))
+            .map(|s| s.trim().to_lowercase())
+            .unwrap_or_default();
+        #[cfg(windows)]
+        let raw = {
+            let sys = self.sys.get_or_insert_with(sysinfo::System::new);
+            let p = sysinfo::Pid::from_u32(pid);
+            sys.refresh_processes_specifics(
+                sysinfo::ProcessesToUpdate::Some(&[p]),
+                true,
+                sysinfo::ProcessRefreshKind::nothing(),
+            );
+            sys.process(p)
+                .map(|p| p.name().to_string_lossy().to_lowercase())
+                .unwrap_or_default()
+        };
+        friendly(&raw)
+    }
 }
 
 pub fn friendly(raw: &str) -> String {
@@ -161,7 +183,7 @@ pub fn friendly(raw: &str) -> String {
 /// Linux: which programs are using the AMD/Intel video encode engine, from
 /// /proc/<pid>/fdinfo (the kernel's own usage counters). Two quick samples.
 #[cfg(not(windows))]
-fn drm_encode_users(sys: &Option<sysinfo::System>) -> (Option<f32>, Vec<EncSession>) {
+fn drm_encode_users(names: &mut Names) -> (Option<f32>, Vec<EncSession>) {
     use std::collections::HashMap;
     fn read_all() -> HashMap<u32, u64> {
         let mut m = HashMap::new();
@@ -228,7 +250,7 @@ fn drm_encode_users(sys: &Option<sysinfo::System>) -> (Option<f32>, Vec<EncSessi
         if d > 0 {
             busy_ns += d;
             users.push(EncSession {
-                app: app_name(*pid, sys),
+                app: names.get(*pid),
                 ..Default::default()
             });
         }
@@ -240,7 +262,7 @@ fn drm_encode_users(sys: &Option<sysinfo::System>) -> (Option<f32>, Vec<EncSessi
 /// Windows: the "GPU Engine" counters name the program (pid) of each video
 /// encode engine user.
 #[cfg(windows)]
-fn windows_encode_users(sys: &Option<sysinfo::System>) -> (Option<f32>, Vec<EncSession>) {
+fn windows_encode_users(names: &mut Names) -> (Option<f32>, Vec<EncSession>) {
     let script = "(Get-Counter '\\GPU Engine(*engtype_VideoEncode)\\Utilization Percentage' -ErrorAction SilentlyContinue).CounterSamples | Where-Object {$_.CookedValue -gt 0.5} | ForEach-Object { $_.InstanceName + '=' + [math]::Round($_.CookedValue,1) }";
     let mut cmd = std::process::Command::new("powershell");
     cmd.args(["-NoProfile", "-NonInteractive", "-Command", script]);
@@ -266,7 +288,7 @@ fn windows_encode_users(sys: &Option<sysinfo::System>) -> (Option<f32>, Vec<EncS
             .and_then(|p| p.parse::<u32>().ok())
         {
             let s = EncSession {
-                app: app_name(pid, sys),
+                app: names.get(pid),
                 ..Default::default()
             };
             if !users.contains(&s) {
@@ -277,90 +299,155 @@ fn windows_encode_users(sys: &Option<sysinfo::System>) -> (Option<f32>, Vec<EncS
     (Some(busy), users)
 }
 
-/// A snapshot of every encoder. Takes about half a second (it samples twice).
-pub fn snapshot(hw: &HardwareInfo) -> Vec<EncoderInfo> {
-    let mut sys = sysinfo::System::new().ok();
-    if let Some(s) = sys.as_mut() {
-        s.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
-    }
-    let nvml = nvml_wrapper::Nvml::init().ok();
-    let mut out: Vec<EncoderInfo> = Vec::new();
-    let mut nv_index = 0u32;
-    #[cfg(not(windows))]
-    let mut drm_done = false;
-    #[cfg(windows)]
-    let mut win_done = false;
-    for g in &hw.gpus {
-        let Some(kind) = kind_for(g.vendor) else {
-            continue;
-        };
-        let mut e = EncoderInfo {
-            gpu: g.name.clone(),
-            kind: kind.into(),
-            chips: if g.vendor == Vendor::Nvidia {
-                crate::hardware::nvenc_chips(&g.name)
-            } else {
-                Some(1)
-            },
-            codecs: codecs_for(g.vendor, &g.name),
-            ..Default::default()
-        };
-        if g.vendor == Vendor::Nvidia {
-            if let Some(d) = nvml.as_ref().and_then(|n| n.device_by_index(nv_index).ok()) {
-                e.can_tell = true;
-                e.busy = d.encoder_utilization().ok().map(|u| u.utilization as f32);
-                match d.encoder_sessions() {
-                    Ok(list) => {
-                        for s in list {
-                            let codec = match s.codec_type {
-                                nvml_wrapper::enum_wrappers::device::EncoderType::H264 => "H.264",
-                                nvml_wrapper::enum_wrappers::device::EncoderType::HEVC => "HEVC",
-                            };
-                            e.sessions.push(EncSession {
-                                app: app_name(s.pid, &sys),
-                                codec: codec.into(),
-                                res: format!("{}×{}", s.hres, s.vres),
-                                fps: (s.average_fps > 0).then_some(s.average_fps),
-                            });
-                        }
+/// Reads the encoders on request, on one long-lived thread that keeps NVIDIA's
+/// library open between readings instead of loading it every few seconds.
+pub struct Watcher {
+    req: std::sync::mpsc::Sender<HardwareInfo>,
+    res: std::sync::mpsc::Receiver<Vec<EncoderInfo>>,
+    waiting: bool,
+}
+
+impl Watcher {
+    /// `done` runs after each reading (to wake the window).
+    pub fn start(done: impl Fn() + Send + 'static) -> Option<Self> {
+        let (req, req_rx) = std::sync::mpsc::channel::<HardwareInfo>();
+        let (res_tx, res) = std::sync::mpsc::channel();
+        std::thread::Builder::new()
+            .name("encoders".into())
+            .spawn(move || {
+                let mut r = Reader::default();
+                for hw in req_rx {
+                    if res_tx.send(r.snapshot(&hw)).is_err() {
+                        break;
                     }
-                    // NVML can't describe some sessions (AV1): count them instead.
-                    Err(_) => {
-                        if let Ok(st) = d.encoder_stats() {
-                            for _ in 0..st.session_count {
+                    done();
+                }
+            })
+            .ok()?;
+        Some(Self {
+            req,
+            res,
+            waiting: false,
+        })
+    }
+
+    /// Asks for a new reading unless one is already on its way.
+    pub fn ask(&mut self, hw: &HardwareInfo) {
+        if !self.waiting && self.req.send(hw.clone()).is_ok() {
+            self.waiting = true;
+        }
+    }
+
+    pub fn busy(&self) -> bool {
+        self.waiting
+    }
+
+    /// The newest reading, once it's ready.
+    pub fn take(&mut self) -> Option<Vec<EncoderInfo>> {
+        let r = self.res.try_recv().ok()?;
+        self.waiting = false;
+        Some(r)
+    }
+}
+
+#[derive(Default)]
+struct Reader {
+    /// None until the first reading; then Some(None) if there's no NVIDIA driver.
+    nvml: Option<Option<nvml_wrapper::Nvml>>,
+    names: Names,
+}
+
+impl Reader {
+    /// A snapshot of every encoder. AMD and Intel take about half a second (they sample twice).
+    fn snapshot(&mut self, hw: &HardwareInfo) -> Vec<EncoderInfo> {
+        let has_nvidia = hw.gpus.iter().any(|g| g.vendor == Vendor::Nvidia);
+        if has_nvidia && self.nvml.is_none() {
+            self.nvml = Some(nvml_wrapper::Nvml::init().ok());
+        }
+        let nvml = self.nvml.as_ref().and_then(|n| n.as_ref());
+        let names = &mut self.names;
+        let mut out: Vec<EncoderInfo> = Vec::new();
+        let mut nv_index = 0u32;
+        #[cfg(not(windows))]
+        let mut drm_done = false;
+        #[cfg(windows)]
+        let mut win_done = false;
+        for g in &hw.gpus {
+            let Some(kind) = kind_for(g.vendor) else {
+                continue;
+            };
+            let mut e = EncoderInfo {
+                gpu: g.name.clone(),
+                kind: kind.into(),
+                chips: if g.vendor == Vendor::Nvidia {
+                    crate::hardware::nvenc_chips(&g.name)
+                } else {
+                    Some(1)
+                },
+                codecs: codecs_for(g.vendor, &g.name),
+                ..Default::default()
+            };
+            if g.vendor == Vendor::Nvidia {
+                if let Some(d) = nvml.and_then(|n| n.device_by_index(nv_index).ok()) {
+                    e.can_tell = true;
+                    e.busy = d.encoder_utilization().ok().map(|u| u.utilization as f32);
+                    match d.encoder_sessions() {
+                        Ok(list) => {
+                            for s in list {
+                                let codec = match s.codec_type {
+                                    nvml_wrapper::enum_wrappers::device::EncoderType::H264 => {
+                                        "H.264"
+                                    }
+                                    nvml_wrapper::enum_wrappers::device::EncoderType::HEVC => {
+                                        "HEVC"
+                                    }
+                                };
                                 e.sessions.push(EncSession {
-                                    app: "A program".into(),
-                                    codec: "AV1 or other".into(),
-                                    fps: (st.average_fps > 0).then_some(st.average_fps),
-                                    ..Default::default()
+                                    app: names.get(s.pid),
+                                    codec: codec.into(),
+                                    res: format!("{}×{}", s.hres, s.vres),
+                                    fps: (s.average_fps > 0).then_some(s.average_fps),
                                 });
+                            }
+                        }
+                        // NVML can't describe some sessions (AV1): count them instead.
+                        Err(_) => {
+                            if let Ok(st) = d.encoder_stats() {
+                                for _ in 0..st.session_count {
+                                    e.sessions.push(EncSession {
+                                        app: "A program".into(),
+                                        codec: "AV1 or other".into(),
+                                        fps: (st.average_fps > 0).then_some(st.average_fps),
+                                        ..Default::default()
+                                    });
+                                }
                             }
                         }
                     }
                 }
+                nv_index += 1;
+            } else {
+                #[cfg(not(windows))]
+                if !drm_done {
+                    drm_done = true;
+                    let (busy, users) = drm_encode_users(names);
+                    e.can_tell = busy.is_some();
+                    e.busy = busy;
+                    e.sessions = users;
+                }
+                #[cfg(windows)]
+                if !win_done {
+                    win_done = true;
+                    let (busy, users) = windows_encode_users(names);
+                    e.can_tell = busy.is_some();
+                    e.busy = busy;
+                    e.sessions = users;
+                }
             }
-            nv_index += 1;
-        } else {
-            #[cfg(not(windows))]
-            if !drm_done {
-                drm_done = true;
-                let (busy, users) = drm_encode_users(&sys);
-                e.can_tell = busy.is_some();
-                e.busy = busy;
-                e.sessions = users;
-            }
-            #[cfg(windows)]
-            if !win_done {
-                win_done = true;
-                let (busy, users) = windows_encode_users(&sys);
-                e.can_tell = busy.is_some();
-                e.busy = busy;
-                e.sessions = users;
-            }
+            out.push(e);
         }
-        out.push(e);
+        out
     }
-    out
 }
 
 #[cfg(test)]

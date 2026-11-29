@@ -185,13 +185,6 @@ pub fn ensure() -> bool {
     let Some(base) = data_home() else {
         return false;
     };
-    // The old name's menu entry and icons ("Stream Pre-Flight Check").
-    let _ = std::fs::remove_file(base.join("applications/stream-preflight-check.desktop"));
-    for (s, _) in ICONS {
-        let _ = std::fs::remove_file(base.join(format!(
-            "icons/hicolor/{s}x{s}/apps/stream-preflight-check.png"
-        )));
-    }
     let desktop = base.join(format!("applications/{APP_ID}.desktop"));
     let first = !desktop.exists();
     for (s, png) in ICONS {

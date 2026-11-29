@@ -27,7 +27,3 @@ If a step fails, the run's summary says whether a draft was left behind. Delete 
 
 - The app and the installer trust two public keys: the main key (its secret is the `MINISIGN_SECRET_KEY` repository secret) and a backup key whose secret is kept offline and never in GitHub.
 - If the main key is ever lost or exposed, sign with the backup key, then ship a version with a new main key.
-
-## The `download/` folder (transition)
-
-Versions up to beta.7 update from `download/version.txt` in this repository. beta.8 is the last version placed there (with `scripts/make-download.sh`), so they can update to a version that knows about signed releases. `download/` stays frozen at beta.8 for at least two releases, and is then deleted; the changelog records when.

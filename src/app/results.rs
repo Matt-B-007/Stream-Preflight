@@ -242,7 +242,7 @@ impl App {
     // Results
 
     pub(super) fn ui_results(&mut self, ui: &mut Ui) {
-        let a = self.analysis.clone();
+        let a = std::rc::Rc::clone(&self.analysis);
         let mut report: Option<String> = None;
         let go_pf = false;
         let mut act: Option<String> = None;

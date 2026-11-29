@@ -150,13 +150,13 @@ pub(super) fn tag_pill(ui: &mut Ui, t: analysis::Tag) {
     theme::pill(ui, fg, bg, label);
 }
 
-/// "2 to change and 6 optional", always the same wording.
+/// "2 to fix and 6 optional", always the same wording.
 pub(super) fn count_words(imp: usize, opt: usize) -> String {
     match (imp, opt) {
-        (0, 0) => "nothing to change".into(),
-        (i, 0) => format!("{i} to change"),
+        (0, 0) => "nothing to fix".into(),
+        (i, 0) => format!("{i} to fix"),
         (0, o) => format!("{o} optional"),
-        (i, o) => format!("{i} to change and {o} optional"),
+        (i, o) => format!("{i} to fix and {o} optional"),
     }
 }
 
@@ -377,17 +377,15 @@ pub(super) fn tick_row(ui: &mut Ui, state: Tick, text: &str, sub: &str, add: imp
                         ));
                     }
                     Tick::Watch => {
-                        // An arc that steps round once a second: "watching" (one redraw a second, not 20).
-                        let t = ui.input(|i| i.time).floor() as f32;
+                        // "Watching": a still arc, so the page doesn't redraw while it waits.
                         let pts: Vec<egui::Pos2> = (0..=20)
                             .map(|k| {
-                                let a = t * std::f32::consts::FRAC_PI_4 + k as f32 / 20.0 * 4.2;
+                                let a = -std::f32::consts::FRAC_PI_2 + k as f32 / 20.0 * 4.2;
                                 egui::pos2(c.x + 9.5 * a.cos(), c.y + 9.5 * a.sin())
                             })
                             .collect();
                         p.circle_stroke(c, 9.5, egui::Stroke::new(2.0, pal().border_strong));
                         p.add(egui::Shape::line(pts, egui::Stroke::new(2.0, pal().accent)));
-                        theme::repaint_in(ui.ctx(), 1000);
                     }
                     Tick::Wait => {
                         for k in 0..12 {
@@ -692,4 +690,25 @@ pub(super) fn modal<R>(
 /// its padding, which squashed it to a sliver with this app's spacing.)
 pub(super) fn small_btn(ui: &mut Ui, text: impl Into<String>) -> egui::Response {
     ui.add(egui::Button::new(RichText::new(text.into()).size(12.0)).min_size(Vec2::new(0.0, 26.0)))
+}
+
+/// A checkbox that, while it can't be used, shows what will actually happen
+/// (`off_value`) instead of the saved setting, and says why on hover.
+/// Returns true when the user changed it.
+pub(super) fn checkbox_if(
+    ui: &mut Ui,
+    enabled: bool,
+    value: &mut bool,
+    off_value: bool,
+    label: &str,
+    why_off: &str,
+) -> bool {
+    if enabled {
+        ui.checkbox(value, label).changed()
+    } else {
+        let mut shown = off_value;
+        ui.add_enabled(false, egui::Checkbox::new(&mut shown, label))
+            .on_disabled_hover_text(why_off);
+        false
+    }
 }

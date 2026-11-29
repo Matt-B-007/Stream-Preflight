@@ -1,8 +1,0 @@
-# Stream Preflight downloads. The app and install.sh read this file.
-# Written by scripts/make-download.sh; don't edit the checksums by hand.
-stable_version=
-stable_sha256=
-stable_notes=
-beta_version=0.1.0-beta.8
-beta_sha256=9157129c346711663b7478e4a3bbe98eef457fced14c08ec6574bd724d99c9e9
-beta_notes=

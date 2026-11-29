@@ -119,7 +119,10 @@ pub fn run(progress: Arc<std::sync::Mutex<f32>>, cancel: Arc<AtomicBool>) -> Net
     // Upload. First a short warm-up (not counted) to find a good upload
     // size, then fixed-size uploads of about a second each, so the
     // samples measure the connection rather than the test itself.
-    let mut payload: Vec<u8> = (0..4 * 1024 * 1024).map(|_| fastrand::u8(..)).collect();
+    // 1 MB of random bytes (so nothing on the way can compress it), repeated
+    // when a bigger upload is needed.
+    let mut payload = vec![0u8; 1024 * 1024];
+    fastrand::fill(&mut payload);
     let mut chunk: usize = 1024 * 1024;
     let mut warm = Vec::new();
     for _ in 0..2 {
@@ -143,7 +146,8 @@ pub fn run(progress: Arc<std::sync::Mutex<f32>>, cancel: Arc<AtomicBool>) -> Net
     chunk = ((est * 1_000_000.0 / 8.0) as usize).clamp(512 * 1024, 8 * 1024 * 1024);
     let mut last_err: Option<String> = None;
     if payload.len() < chunk {
-        payload.resize(chunk, 7);
+        let block = payload.clone();
+        payload = block.iter().copied().cycle().take(chunk).collect();
     }
     log::debug!(
         "Network warm-up: {:?} Mbps, upload size {} KB",

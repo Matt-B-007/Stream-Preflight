@@ -563,7 +563,6 @@ impl App {
                 Ok(p) => {
                     rb.saved = Some(p);
                     rb.error = None;
-                    self.pending_crashes = crate::logger::pending_crashes().len();
                 }
                 Err(e) => rb.error = Some(e),
             }
@@ -605,8 +604,13 @@ impl App {
     }
 
     pub(super) fn ui_help(&mut self, ui: &mut Ui) {
-        theme::title(ui, "Help & report a problem");
-        ui.add_space(8.0);
+        ui.label(theme::caps("Help", 12.0, pal().accent));
+        theme::title(ui, "Help and report a problem");
+        theme::subtitle(
+            ui,
+            "Answers to common problems, and a way to tell us about new ones.",
+        );
+        ui.add_space(6.0);
         let mut report = false;
         theme::card(ui, |ui| {
             ui.label(RichText::new("Something not working?").size(16.0).strong());
@@ -742,10 +746,9 @@ impl App {
         theme::card(ui, |ui| {
             ui.label(RichText::new("About").size(16.0).strong());
             ui.label(format!(
-                "{} v{} · {}",
+                "{} v{}",
                 crate::util::APP_NAME,
-                crate::util::VERSION,
-                crate::util::BUILD_LABEL
+                crate::util::VERSION
             ));
             match self.own_usage {
                 Some((c, m)) => theme::small(
