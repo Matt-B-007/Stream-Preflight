@@ -222,6 +222,8 @@ pub struct App {
     fixed: Vec<String>,
     skipped: Vec<String>,
     detected: Option<String>,
+    /// Every change behind a "Spotted it" that names only the first one.
+    detected_more: Vec<String>,
     picks: std::collections::HashMap<String, String>,
     /// The user chose to go through the optional issues.
     optional_ok: bool,
@@ -326,6 +328,8 @@ pub struct App {
     /// "Stream Preflight closed unexpectedly last time".
     crash_notice: Option<crate::logger::Unclean>,
     show_recording_popup: bool,
+    /// The recording the reminder is about, while it's open.
+    recording_popup: Option<crate::config::PendingRecording>,
     confirm_clear: bool,
     setup_name: String,
     // Viewer preview
@@ -503,18 +507,14 @@ impl eframe::App for App {
             self.ui_toast(&ctx);
             return;
         }
-        let folded = self.sidebar_folded(ctx.content_rect().width());
+        let compact = Self::sidebar_compact(ctx.content_rect().width());
         egui::Panel::left("menu")
-            .exact_size(if folded { 76.0 } else { 236.0 })
+            .exact_size(if compact { 184.0 } else { 236.0 })
             .resizable(false)
             .frame(
                 egui::Frame::NONE
                     .fill(pal().sidebar)
-                    .inner_margin(if folded {
-                        egui::Margin::symmetric(14, 14)
-                    } else {
-                        egui::Margin::same(16)
-                    })
+                    .inner_margin(egui::Margin::same(16))
                     .stroke(egui::Stroke::new(1.0, pal().border)),
             )
             .show(ui, |ui| self.ui_sidebar(ui));
@@ -549,40 +549,6 @@ impl eframe::App for App {
                     .stroke(egui::Stroke::new(1.0, pal().border)),
             )
             .show(ui, |ui| self.ui_next_bar(ui));
-        if strip.is_none() && self.screen == Screen::Preflight && self.step == 2 {
-            egui::Panel::top("readings")
-                .resizable(false)
-                .frame(egui::Frame::NONE.inner_margin(egui::Margin {
-                    left: 24,
-                    right: 24,
-                    top: 14,
-                    bottom: 0,
-                }))
-                .show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        let gap = ui.spacing().item_spacing.x;
-                        let w = ((ui.available_width() - gap * 3.0) / 4.0).max(120.0);
-                        for l in ["GPU", "Encoder", "Stream", "Skipped"] {
-                            egui::Frame::NONE
-                                .stroke(egui::Stroke::new(1.0, alpha(pal().text, 18)))
-                                .corner_radius(egui::CornerRadius::same(12))
-                                .inner_margin(egui::Margin::symmetric(14, 8))
-                                .show(ui, |ui| {
-                                    ui.set_width(w - 30.0);
-                                    ui.label(theme::caps(l, 12.0, pal().placeholder));
-                                    ui.label(
-                                        RichText::new("–").monospace().color(pal().placeholder),
-                                    );
-                                });
-                        }
-                    });
-                    ui.label(
-                        RichText::new("Live readings fill in during the test.")
-                            .size(12.0)
-                            .color(pal().muted),
-                    );
-                });
-        }
         if let Some(tiles) =
             strip.filter(|_| matches!(self.screen, Screen::Preflight | Screen::Results))
         {
@@ -597,7 +563,9 @@ impl eframe::App for App {
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         let gap = ui.spacing().item_spacing.x;
-                        let w = ((ui.available_width() - gap * 3.0) / 4.0).max(120.0);
+                        let n = tiles.len() as f32;
+                        // Share the width, but a lone reading stays tile-sized.
+                        let w = ((ui.available_width() - gap * (n - 1.0)) / n).clamp(120.0, 300.0);
                         for (label, value, series, col) in &tiles {
                             theme::reading_tile(ui, label, value, series, *col, w);
                         }

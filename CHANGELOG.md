@@ -1,5 +1,28 @@
 # Changelog
 
+## v0.1.0-beta.12
+
+A polish pass: fewer empty boxes, fewer words, each count said once, and real buttons instead of underlined links. Plus a few behaviour fixes.
+
+- **Test, before a test**: no empty readings strip and no "Not tested" dials until there's something measured. The steps are one line each ("OBS is connected", "Start your game", "Press Record in OBS"), without numbers. "Change", "Stop the test" and "Test without OBS" are buttons. The finished test says "Cyberpunk 2077 · 2m 30s" or "No game running · 2m 30s".
+- **Readings strip**: readings that can't be read (or a stream that isn't live) are left out instead of showing "–", and amber, red and green readings colour the number as well as the sparkline.
+- **Fixes**: Keep as is, Skip for now and This looks wrong are buttons. "Spotted it" names the first change and puts the rest under "Show all". The page heading no longer repeats the count; it says "Fixes · 1 of 6 (4 optional)", so it squares with the sidebar badge.
+- **Home**: the headline says how many things to fix, once; the optional ones are mentioned in the line below. The card's main button is left out when the Next bar already has it, so each screen has one main button. The Next button says "See the fixes" instead of repeating the count. Words like "On" use the text font, not the number font.
+- **Live**: dropped and skipped numbers take their level colour; GPU and encoder rows are left out when they can't be read; the idle page says it in one line.
+- **Your last test stays after a restart**, including one run with no game open (kept until the next test). Before, Home said "no test yet" after every restart.
+- **The test-recording reminder comes at most once a day**, even if you just close it ("Remind me later" is now "Remind me tomorrow"). It's a proper dialog: Escape closes it.
+- **What's new** is a proper dialog too, without the resize grip.
+- **Settings**: the sections are a list down the left, so they never wrap in a narrow window. "Style for new games" uses the same tiles as Get started. Without a tray, the Tray section is one line instead of a card of greyed-out options. The upload test setting says "at most every 6 hours" instead of "each time".
+- **One sidebar**: the folded icon rail and Ctrl+B are gone. In a window narrower than 1100 px, the sidebar drops its second lines instead. It says "What to fix" under Fixes, and hovering a page shows its Alt shortcut.
+- **The stream summary** no longer tells you to use your GPU encoder when the stream already used one (the same fix Fixes got in beta.11).
+- **Small actions are quiet buttons everywhere** ("Dismiss", "Don't suggest this again", "Check my changes", "Keep it"), and links are kept for going to another page. During a test, GPU and temperature boxes only show when this PC can report them, and a single reading in the strip stays tile-sized.
+- **The game chip** only shows a dropdown when there's another game to pick.
+- **History**: "More history" is three folded sections (upload speed by time of day, original game settings, saved setups); the readiness chart is gone.
+- **Logs**: an offline PC logs "speed-test server unreachable" as a warning once a day, not at every start.
+- **Settings format 4** removes the `previous.log` files early betas left behind.
+- **Wording**: the tour says "what to fix" like everywhere else.
+- **Docs**: README screenshots of Home, Test, Fixes and Live.
+
 ## v0.1.0-beta.11
 
 Fixes from going through beta.10 again, Preflight doing less work in the background while you play, and old leftovers removed. No new features.

@@ -816,12 +816,9 @@ pub fn reading_tile(
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 0.0;
                     ui.label(caps(label, 12.0, pal().muted));
-                    ui.label(
-                        RichText::new(value)
-                            .monospace()
-                            .size(15.0)
-                            .color(pal().text),
-                    );
+                    // Status colours (amber, red, green) colour the number too.
+                    let vcol = if col == pal().accent { pal().text } else { col };
+                    ui.label(RichText::new(value).monospace().size(15.0).color(vcol));
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     sparkline(ui, series, 64.0, 22.0, col);

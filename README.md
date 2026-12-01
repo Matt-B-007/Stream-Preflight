@@ -8,7 +8,11 @@ Linux (Windows builds are paused for now). Free, no account, no ads, no analytic
 
 | Dark | Light |
 |---|---|
-| ![Stream Preflight, dark theme](docs/screenshots/home-dark.png) | ![Stream Preflight, light theme](docs/screenshots/home-light.png) |
+| ![Home, dark theme](docs/screenshots/home-dark.png) | ![Home, light theme](docs/screenshots/home-light.png) |
+
+| Test | Fixes | Live |
+|---|---|---|
+| ![Test while you play](docs/screenshots/test.png) | ![Fix what matters, one at a time](docs/screenshots/fixes.png) | ![Live: bitrate, lost frames and PC load](docs/screenshots/live.png) |
 
 Dark or light follows your desktop; change it in **Settings › Appearance**.
 

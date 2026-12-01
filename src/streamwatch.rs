@@ -957,7 +957,15 @@ pub fn summarize(l: &StreamLog) -> PostFlight {
     if p.enc_frac > 0.005 {
         p.advice.push(Advice {
             title: "Give the encoder more room".into(),
-            why: format!("The encoder skipped {}. Use your GPU encoder (NVENC, AMF or Quick Sync), pick a faster preset, or cap your game's FPS.", frac_text(p.enc_frac)),
+            // Only suggest the GPU encoder when the stream wasn't already on one.
+            why: if matches!(
+                l.encoder.as_str(),
+                "NVIDIA NVENC" | "AMD AMF" | "Intel Quick Sync" | "VA-API"
+            ) {
+                format!("The encoder skipped {}. Pick a faster preset, or cap your game's FPS.", frac_text(p.enc_frac))
+            } else {
+                format!("The encoder skipped {}. Use your GPU encoder (NVENC, AMF or Quick Sync), pick a faster preset, or cap your game's FPS.", frac_text(p.enc_frac))
+            },
             menu: "OBS › Settings › Output › Encoder / Preset".into(),
         });
     }

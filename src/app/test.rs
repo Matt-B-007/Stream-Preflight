@@ -9,7 +9,19 @@ pub(super) type Reading = (&'static str, String, Vec<f32>, Color32);
 impl App {
     /// The live readings strip: during a test or a stream it follows what's
     /// happening; otherwise it shows the last test. None when there's nothing yet.
+    /// The readings strip: only readings that have a value (an unreadable GPU
+    /// or a stream that isn't live is left out, not shown as "–"); none at all
+    /// before the first test.
     pub(super) fn readings(&self) -> Option<Vec<Reading>> {
+        let v: Vec<Reading> = self
+            .all_readings()?
+            .into_iter()
+            .filter(|(_, value, _, _)| value != "–" && value != "not live")
+            .collect();
+        (!v.is_empty()).then_some(v)
+    }
+
+    fn all_readings(&self) -> Option<Vec<Reading>> {
         let fmt = |v: Option<f32>, unit: &str| {
             v.map(|x| format!("{x:.0}{unit}"))
                 .unwrap_or_else(|| "–".into())
@@ -45,7 +57,7 @@ impl App {
                         .map(|k| format!("{k:.0} kbps"))
                         .unwrap_or_else(|| "not live".into()),
                     col(|p| p.kbps),
-                    theme::pal().success,
+                    pal().accent,
                 ),
                 (
                     "Skipped",
@@ -83,7 +95,7 @@ impl App {
                 kbps.map(|k| format!("{k} kbps"))
                     .unwrap_or_else(|| "–".into()),
                 Vec::new(),
-                theme::pal().success,
+                pal().accent,
             ),
             (
                 "Skipped",
@@ -206,7 +218,7 @@ impl App {
                 if theme::secondary(ui, "Show in folder").clicked() {
                     report::show_file(p);
                 }
-                if link_small(ui, "Keep it") {
+                if theme::secondary(ui, "Keep it").clicked() {
                     act = Some(("keep".to_string(), rec.path.clone()));
                 }
             });
@@ -238,48 +250,83 @@ impl App {
     pub(super) fn ui_recording_popup(&mut self, ctx: &egui::Context) {
         // Never over a stream, a test or another dialog: it waits until those end.
         if !self.show_recording_popup
-            || self.dialog_open()
+            || (self.dialog_open() && self.recording_popup.is_none())
             || self.live.is_some()
             || self.test_handle.is_some()
         {
             return;
         }
         let now = crate::util::unix_now();
-        let Some(rec) = self
-            .st
-            .pending_recordings
-            .iter()
-            .find(|p| p.remind_after <= now)
-            .cloned()
-        else {
-            self.show_recording_popup = false;
-            return;
+        // Once it's shown, the next reminder is a day away, whatever you click
+        // (or if you just close it), so it doesn't come back at every start.
+        let rec = match self.recording_popup.clone() {
+            Some(r) => r,
+            None => {
+                let Some(r) = self
+                    .st
+                    .pending_recordings
+                    .iter()
+                    .find(|p| p.remind_after <= now)
+                    .cloned()
+                else {
+                    self.show_recording_popup = false;
+                    return;
+                };
+                for p in self.st.pending_recordings.iter_mut() {
+                    if p.path == r.path {
+                        p.remind_after = now + 24 * 3600;
+                    }
+                }
+                self.st.save();
+                self.recording_popup = Some(r.clone());
+                r
+            }
         };
-        let mut action: Option<&str> = None;
-        egui::Window::new("Your test recording is still saved")
-            .collapsible(false)
-            .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
-            .default_width(460.0)
-            .show(ctx, |ui| {
+        let name = std::path::Path::new(&rec.path)
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_default();
+        let (action, closed) = modal(
+            ctx,
+            "recording-reminder",
+            "Your test recording is still saved",
+            460.0,
+            |ui| {
+                let mut action: Option<&str> = None;
                 ui.label("You can delete it if you're done with it. Preflight only deletes this one file, and only if you click Delete.");
-                let name = std::path::Path::new(&rec.path).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
                 theme::inset(ui, |ui| {
-                    ui.label(RichText::new(name).strong());
-                    theme::small(ui, format!("{} · {}", crate::util::fmt_bytes(rec.size), rec.path));
+                    ui.label(RichText::new(&name).strong());
+                    theme::small(
+                        ui,
+                        format!("{} · {}", crate::util::fmt_bytes(rec.size), rec.path),
+                    );
                 });
+                ui.add_space(4.0);
                 ui.horizontal(|ui| {
-                    if ui.add(egui::Button::new(RichText::new("Delete").color(pal().bg).strong()).fill(pal().bad)).clicked() {
+                    if ui
+                        .add(
+                            egui::Button::new(RichText::new("Delete").color(pal().bg).strong())
+                                .fill(pal().bad),
+                        )
+                        .clicked()
+                    {
                         action = Some("delete");
                     }
-                    if theme::secondary(ui, "Keep").clicked() {
+                    if theme::secondary(ui, "Keep it").clicked() {
                         action = Some("keep");
                     }
-                    if theme::secondary(ui, "Remind me later").clicked() {
+                    if theme::secondary(ui, "Remind me tomorrow").clicked() {
                         action = Some("later");
                     }
                 });
-            });
+                action
+            },
+        );
+        let action = if closed && action.is_none() {
+            Some("later")
+        } else {
+            action
+        };
         match action {
             Some("delete") => {
                 let r = std::fs::remove_file(&rec.path);
@@ -292,24 +339,17 @@ impl App {
                     }
                     Err(e) => self.toast(ctx, format!("Couldn't delete it: {e}")),
                 }
-                self.show_recording_popup = false;
             }
             Some("keep") => {
                 self.st.pending_recordings.retain(|p| p.path != rec.path);
                 self.st.save();
-                self.show_recording_popup = false;
             }
-            Some("later") => {
-                for p in self.st.pending_recordings.iter_mut() {
-                    if p.path == rec.path {
-                        p.remind_after = now + 24 * 3600;
-                    }
-                }
-                self.st.save();
-                self.show_recording_popup = false;
-            }
-            _ => {}
+            // Already put off for a day above.
+            Some(_) => {}
+            None => return,
         }
+        self.show_recording_popup = false;
+        self.recording_popup = None;
     }
 
     pub(super) fn scan_items(&self) -> Vec<(Status, String, &'static str, String)> {
@@ -467,7 +507,8 @@ impl App {
             self.test.is_some() && !self.want_new_test && !matches!(phase, Some(Phase::Measuring));
         theme::hero_card(ui, |ui| {
             ui.vertical(|ui| {
-                let testing = phase.is_some();
+                // "In progress" once measuring starts; before that it's still a to-do.
+                let testing = matches!(phase, Some(Phase::Measuring));
                 if testing || show_done {
                     ui.label(theme::caps("Test", 12.0, pal().accent));
                 } else {
@@ -525,49 +566,29 @@ impl App {
                 });
                 theme::bar(ui, elapsed / target, pal().accent, 10.0);
                 if let Some(s) = last {
+                    // Only what this PC can report: no "Not readable" boxes.
+                    let mut cells: Vec<(&str, String)> = Vec::new();
+                    if let Some(g) = s.gpu {
+                        let w = if g >= 92.0 { "Maxed out" } else { "Has room" };
+                        cells.push(("GPU", format!("{w} · {g:.0}%")));
+                    }
+                    let cw = if s.cpu >= 85.0 {
+                        "Nearly full"
+                    } else {
+                        "Plenty spare"
+                    };
+                    cells.push(("CPU", format!("{cw} · {:.0}%", s.cpu)));
+                    if let Some(t) = s.gpu_temp {
+                        let w = if t >= 87.0 { "Hot" } else { "Normal" };
+                        cells.push(("GPU temperature", format!("{w} · {t:.0}°C")));
+                    }
                     ui.columns(3, |c| {
-                        let gpu = s
-                            .gpu
-                            .map(|g| {
-                                if g >= 92.0 {
-                                    format!("Maxed out · {g:.0}%")
-                                } else {
-                                    format!("Has room · {g:.0}%")
-                                }
-                            })
-                            .unwrap_or_else(|| "Not readable".into());
-                        theme::inset(&mut c[0], |ui| {
-                            theme::small(ui, "GPU");
-                            ui.label(RichText::new(gpu).strong());
-                        });
-                        theme::inset(&mut c[1], |ui| {
-                            theme::small(ui, "CPU");
-                            ui.label(
-                                RichText::new(if s.cpu >= 85.0 {
-                                    format!("Nearly full · {:.0}%", s.cpu)
-                                } else {
-                                    format!("Plenty spare · {:.0}%", s.cpu)
-                                })
-                                .strong(),
-                            );
-                        });
-                        theme::inset(&mut c[2], |ui| {
-                            theme::small(ui, "GPU temperature");
-                            ui.label(
-                                RichText::new(
-                                    s.gpu_temp
-                                        .map(|t| {
-                                            if t >= 87.0 {
-                                                format!("Hot · {t:.0}°C")
-                                            } else {
-                                                format!("Normal · {t:.0}°C")
-                                            }
-                                        })
-                                        .unwrap_or_else(|| "Not readable".into()),
-                                )
-                                .strong(),
-                            );
-                        });
+                        for (i, (label, value)) in cells.iter().enumerate() {
+                            theme::inset(&mut c[i], |ui| {
+                                theme::small(ui, *label);
+                                ui.label(RichText::new(value).strong());
+                            });
+                        }
                     });
                 }
                 // Encoders working right now.
@@ -588,9 +609,9 @@ impl App {
                 }
                 theme::small(
                     ui,
-                    "When the bar fills, keep playing about 10 more seconds while Preflight grabs frames for the viewer preview. Then stop the recording in OBS. Preflight finishes by itself.",
+                    "When the bar fills, keep playing about 10 seconds more for the preview, then stop recording.",
                 );
-                if link_small(ui, "Stop the test now") {
+                if theme::secondary(ui, "Stop the test").clicked() {
                     action = Some("stop");
                 }
                 return;
@@ -599,17 +620,11 @@ impl App {
                 let t = self.test.clone().unwrap();
                 ui.label(
                     RichText::new(format!(
-                        "Measured{} · {}m {:02}s",
+                        "{} · {}m {:02}s",
                         t.game_running
-                            .as_ref()
-                            .map(|g| format!(" · {g}"))
-                            .or_else(|| t
-                                .game_guess
-                                .as_ref()
-                                .map(|g| format!(" · {g} (not a game Preflight knows yet)")))
-                            .unwrap_or_else(|| {
-                                " · no game was running, so it isn't tied to a game".into()
-                            }),
+                            .clone()
+                            .or_else(|| t.game_guess.clone())
+                            .unwrap_or_else(|| "No game running".into()),
                         (t.seconds as u32) / 60,
                         (t.seconds as u32) % 60
                     ))
@@ -818,7 +833,7 @@ impl App {
                                     RichText::new(format!("Viewer preview: {head}.")).strong(),
                                 );
                                 ui.label(RichText::new(meaning).color(pal().text_soft));
-                                if link_small(ui, "See it") {
+                                if small_btn(ui, "See it").clicked() {
                                     action = Some("results");
                                     self.scroll_to_preview = true;
                                 }
@@ -936,17 +951,7 @@ impl App {
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
-                                    if ui
-                                        .add(
-                                            egui::Button::new(
-                                                RichText::new("Change")
-                                                    .color(pal().accent)
-                                                    .underline(),
-                                            )
-                                            .frame(false),
-                                        )
-                                        .clicked()
-                                    {
+                                    if small_btn(ui, "Change").clicked() {
                                         self.test_choice_open = true;
                                     }
                                 },
@@ -1004,13 +1009,8 @@ impl App {
                 .find(|g| g.running)
                 .map(|g| g.name.clone());
             ui.add_space(2.0);
-            let mut n = 0;
-            let mut num = || {
-                n += 1;
-                n
-            };
             // OBS
-            let obs_line = format!("{}. OBS is open and connected", num());
+            let obs_line = "OBS is connected".to_string();
             if connected {
                 tick_row(
                     ui,
@@ -1037,22 +1037,16 @@ impl App {
                 });
             }
             // Game
-            let gl = format!("{}. Your game is running", num());
+            let gl = "Start your game".to_string();
             match &game_running {
                 Some(g) => tick_row(
                     ui,
                     Tick::Done,
                     &gl,
-                    &format!("{g}. Get into real gameplay before recording."),
+                    &format!("{g} · get into real gameplay"),
                     |_| {},
                 ),
-                None => tick_row(
-                    ui,
-                    Tick::Watch,
-                    &gl,
-                    "Start your game and Preflight spots it. Other games work too; they get general advice.",
-                    |_| {},
-                ),
+                None => tick_row(ui, Tick::Watch, &gl, "Any game works", |_| {}),
             }
             // Recording must match the stream (normal test only).
             let o = self.obs.clone();
@@ -1106,10 +1100,7 @@ impl App {
                             tick_row(
                                 ui,
                                 st,
-                                &format!(
-                                    "{}. Twitch test mode: add ?bandwidthtest=true to the end of your stream key",
-                                    num()
-                                ),
+                                "Twitch test mode: add ?bandwidthtest=true to the end of your stream key",
                                 "In OBS › Settings › Stream. Viewers won't see the test stream.",
                                 |ui| {
                                     if outlined(ui, "Copy").clicked() {
@@ -1126,10 +1117,7 @@ impl App {
                             tick_row(
                                 ui,
                                 st,
-                                &format!(
-                                    "{}. YouTube test mode: set the stream to Unlisted",
-                                    num()
-                                ),
+                                "YouTube test mode: set the stream to Unlisted",
                                 "YouTube Studio › Create › Go live, then use that stream's key.",
                                 |ui| {
                                     if !ok && outlined(ui, "It's Unlisted").clicked() {
@@ -1143,7 +1131,7 @@ impl App {
                             tick_row(
                                 ui,
                                 st,
-                                &format!("{}. {other} has no hidden test mode", num()),
+                                &format!("{other} has no hidden test mode"),
                                 "This test would go out to your viewers.",
                                 |ui| {
                                     if !ok {
@@ -1159,7 +1147,7 @@ impl App {
                         }
                     }
                 }
-                let sl = format!("{}. Start streaming in OBS", num());
+                let sl = "Start streaming in OBS".to_string();
                 tick_row(
                     ui,
                     if stream_on {
@@ -1174,7 +1162,7 @@ impl App {
                     |_| {},
                 );
             }
-            let rl = format!("{}. Start recording in OBS", num());
+            let rl = "Press Record in OBS".to_string();
             tick_row(
                 ui,
                 if rec_on {
@@ -1186,9 +1174,9 @@ impl App {
                 },
                 &rl,
                 if self.show_bw_help {
-                    "Measuring starts when both are running, in either order."
+                    "Measuring starts when both are running"
                 } else {
-                    "Measuring starts by itself. Your normal recording settings are fine."
+                    "Your usual settings are fine"
                 },
                 |_| {},
             );
@@ -1270,10 +1258,10 @@ impl App {
                 }
             }
             ui.add_space(6.0);
-            if link_small(
-                ui,
-                "Don't use OBS? Test without it (measures your PC for 2 minutes)",
-            ) {
+            if theme::secondary(ui, "Test without OBS")
+                .on_hover_text("Measures your PC for 2 minutes, without OBS")
+                .clicked()
+            {
                 action = Some("system");
             }
         });

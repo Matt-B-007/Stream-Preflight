@@ -106,10 +106,9 @@ impl App {
             ui.add_space(6.0);
             theme::card(ui, |ui| {
                 ui.label(
-                    RichText::new("This page opens by itself when you start streaming in OBS.")
+                    RichText::new("This page opens by itself when you start streaming in OBS, with your bitrate, lost frames and PC load.")
                         .color(pal().text_soft),
                 );
-                ui.label(RichText::new("You'll see your bitrate, dropped and skipped frames and your PC's load as you stream, with a plain note if anything goes wrong.").color(pal().text_soft));
                 if let (Some(s), Some(p)) = (self.streams.first(), self.stream_sums.first()) {
                     ui.add_space(4.0);
                     ui.horizontal(|ui| {
@@ -286,12 +285,15 @@ impl App {
                         ui.vertical(|ui| {
                             ui.label(theme::caps(label, 12.0, pal().muted));
                             ui.horizontal(|ui| {
-                                ui.label(
-                                    RichText::new(value)
-                                        .monospace()
-                                        .size(28.0)
-                                        .color(pal().text),
-                                );
+                                // Lost-frame numbers take their level colour; the rest stay plain.
+                                let vcol = if label.starts_with("Dropped")
+                                    || label.starts_with("Skipped")
+                                {
+                                    col
+                                } else {
+                                    pal().text
+                                };
+                                ui.label(RichText::new(value).monospace().size(28.0).color(vcol));
                                 ui.label(RichText::new(unit).color(pal().muted));
                                 ui.with_layout(
                                     egui::Layout::right_to_left(egui::Align::Center),
@@ -351,10 +353,17 @@ impl App {
                     };
                     out_line(ui, &o.platform_hint.clone().unwrap_or_else(|| o.label.clone()), &pct, "skipped");
                 }
-                ui.add_space(8.0);
-                ui.label(theme::caps("This PC", 12.0, pal().muted));
-                out_line(ui, "GPU", &gpu.map(|g| format!("{g:.0}%")).unwrap_or_else(|| "–".into()), match gpu { None => "not readable", Some(g) if g >= 95.0 => "maxed out", Some(_) => "has room" });
-                out_line(ui, "Encoder", &enc.map(|g| format!("{g:.0}%")).unwrap_or_else(|| "–".into()), if enc.is_some() { "busy" } else { "not readable" });
+                // Only readings this PC gives; nothing at all if neither can be read.
+                if gpu.is_some() || enc.is_some() {
+                    ui.add_space(8.0);
+                    ui.label(theme::caps("This PC", 12.0, pal().muted));
+                }
+                if let Some(g) = gpu {
+                    out_line(ui, "GPU", &format!("{g:.0}%"), if g >= 95.0 { "maxed out" } else { "has room" });
+                }
+                if let Some(e) = enc {
+                    out_line(ui, "Encoder", &format!("{e:.0}%"), "busy");
+                }
                 });
             });
         });

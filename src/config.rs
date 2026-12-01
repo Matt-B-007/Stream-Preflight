@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
-pub const SETTINGS_VERSION: u32 = 3;
+pub const SETTINGS_VERSION: u32 = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Style {
@@ -154,9 +154,7 @@ pub struct Settings {
     pub close_to_tray: bool,
     /// Show desktop notifications from the tray (test done, stream ended, flag reminder).
     pub tray_notifications: bool,
-    /// The sidebar shows icons only.
-    pub sidebar_collapsed: bool,
-    /// One-time hints already shown ("first_test", "first_live", "rail"...).
+    /// One-time hints already shown ("first_test", "first_live"...).
     pub hints_seen: Vec<String>,
     /// Open the In-flight page by itself when a real stream starts.
     pub inflight_auto: bool,
@@ -258,7 +256,6 @@ impl Default for Settings {
             close_to_tray: false,
             tray_notifications: true,
             last_update_check: 0,
-            sidebar_collapsed: false,
             hints_seen: Vec::new(),
             inflight_auto: true,
             updates_beta_set: false,
@@ -315,12 +312,14 @@ impl Settings {
     }
 
     fn migrate(&mut self) {
-        if self.settings_version < 3 {
+        if self.settings_version < SETTINGS_VERSION {
             log::info!(
                 "Updating settings from format {} to {}",
                 self.settings_version,
                 SETTINGS_VERSION
             );
+        }
+        if self.settings_version < 3 {
             // The old welcome screen's "done" now lives in the Get started hints.
             if self.setup_done && !self.hints_seen.iter().any(|h| h == "picked_style") {
                 self.hints_seen.push("picked_style".into());
@@ -332,6 +331,13 @@ impl Settings {
                 .retain(|g, _| !crate::hardware::is_not_game(g));
             self.kept_by_game
                 .retain(|g, _| !crate::hardware::is_not_game(g));
+        }
+        if self.settings_version < 4 {
+            // Early betas kept one "previous" log; nothing removes it any more.
+            let logs = &crate::util::dirs().logs;
+            for name in ["preflight", "tray"] {
+                let _ = std::fs::remove_file(logs.join(format!("{name}.previous.log")));
+            }
         }
         self.settings_version = SETTINGS_VERSION;
         self.setup_done = false;

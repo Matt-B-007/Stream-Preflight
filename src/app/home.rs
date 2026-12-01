@@ -110,7 +110,7 @@ pub(super) fn home_stat(ui: &mut Ui, w: f32, label: &str, value: &str, sub: &str
         ui.label(theme::caps(label, 12.0, pal().muted));
         // Numbers in the number font; words ("Mostly smooth") in the text
         // font, which is narrower, so they don't run into the next column.
-        let words = value.chars().filter(|c| c.is_alphabetic()).count() > 3;
+        let words = value.chars().any(|c| c.is_alphabetic());
         let v = RichText::new(value).color(pal().text);
         ui.label(if words {
             v.size(18.0).strong()
@@ -334,24 +334,35 @@ impl App {
             "Connect OBS to check your setup".to_string()
         } else if imp > 0 {
             format!(
-                "{imp} thing{} to fix before you go live{}",
-                if imp == 1 { "" } else { "s" },
-                if opt > 0 {
-                    format!(" · {opt} optional")
-                } else {
-                    String::new()
-                }
+                "{imp} thing{} to fix before you go live",
+                if imp == 1 { "" } else { "s" }
             )
         } else if opt > 0 {
             format!("Ready to go live · {opt} optional")
         } else {
             "Ready to go live".to_string()
         };
+        // Optional fixes are mentioned here, once, instead of in the headline.
+        let optional = if imp > 0 && opt > 0 {
+            format!(
+                " {opt} more {} optional.",
+                if opt == 1 { "is" } else { "are" }
+            )
+        } else {
+            String::new()
+        };
         let when = match self.test.as_ref() {
             Some(t) => {
                 let game = t.game_running.clone().or_else(|| t.game_guess.clone());
+                // Only the verdict's first sentence: the count is in the headline.
+                let verdict = a
+                    .verdict
+                    .split(". ")
+                    .next()
+                    .unwrap_or("")
+                    .trim_end_matches('.');
                 Some(format!(
-                    "Tested {}{}.",
+                    "Tested {}{}. {verdict}.{optional}",
                     history::fmt_time(t.started_at),
                     game.map(|g| format!(" with {g}"))
                         .unwrap_or_else(|| " (no game running)".into())
@@ -371,6 +382,8 @@ impl App {
             ),
         };
         let tested = self.test.is_some();
+        let next_act = self.next_button().map(|(_, a)| a);
+        let next_same = |a: NextAct| next_act == Some(a);
         let mut go: Option<NextAct> = None;
         theme::hero_card_active(ui, active, |ui| {
             ui.horizontal(|ui| {
@@ -384,33 +397,25 @@ impl App {
                             .strong(),
                     );
                     if let Some(w) = &when {
-                        // The verdict only adds something once there's a test.
-                        let v = if tested {
-                            format!("{w} {}", a.verdict)
-                        } else {
-                            w.clone()
-                        };
-                        ui.add(egui::Label::new(RichText::new(v).color(pal().text_soft)).wrap());
+                        ui.add(egui::Label::new(RichText::new(w).color(pal().text_soft)).wrap());
                     }
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
-                        let main = if imp + opt > 0 {
-                            "See the fixes"
+                        let (main, target) = if imp + opt > 0 {
+                            ("See the fixes", NextAct::Step(3))
                         } else {
-                            "See your setup"
+                            ("See your setup", NextAct::Screen(Screen::Results))
                         };
-                        // Only the active card's main button glows.
-                        let clicked = if active {
-                            theme::glow_button(ui, main).clicked()
-                        } else {
-                            theme::primary(ui, main).clicked()
-                        };
-                        if clicked {
-                            go = Some(if imp + opt > 0 {
-                                NextAct::Step(3)
+                        // One main button per screen: leave it out when the Next bar has it.
+                        if !next_same(target) {
+                            let clicked = if active {
+                                theme::glow_button(ui, main).clicked()
                             } else {
-                                NextAct::Screen(Screen::Results)
-                            });
+                                theme::primary(ui, main).clicked()
+                            };
+                            if clicked {
+                                go = Some(target);
+                            }
                         }
                         if outlined(ui, if tested { "Test again" } else { "Run a test" }).clicked()
                         {
@@ -420,7 +425,10 @@ impl App {
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     theme::dial(ui, setup, "SETUP", pal().accent);
-                    theme::dial(ui, smooth, "SMOOTHNESS", theme::pal().success);
+                    // Smoothness is measured: no empty dial before a test.
+                    if smooth.is_some() {
+                        theme::dial(ui, smooth, "SMOOTHNESS", theme::pal().success);
+                    }
                 });
             });
         });
@@ -516,15 +524,9 @@ impl App {
                                 "encoder · busy"
                             },
                         );
-                        home_stat(
-                            ui,
-                            w,
-                            "GPU",
-                            &t.gpu_avg
-                                .map(|g| format!("{g:.0}%"))
-                                .unwrap_or_else(|| "–".into()),
-                            "average",
-                        );
+                        if let Some(g) = t.gpu_avg {
+                            home_stat(ui, w, "GPU", &format!("{g:.0}%"), "average");
+                        }
                         home_stat(
                             ui,
                             w,

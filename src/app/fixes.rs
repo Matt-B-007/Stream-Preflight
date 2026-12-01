@@ -486,6 +486,19 @@ impl App {
                                 .color(pal().success)
                                 .strong(),
                         );
+                        if !self.detected_more.is_empty() {
+                            egui::CollapsingHeader::new("Show all")
+                                .id_salt("spotted-all")
+                                .show(ui, |ui| {
+                                    for c in &self.detected_more {
+                                        ui.label(
+                                            RichText::new(format!("• {c}"))
+                                                .size(13.0)
+                                                .color(pal().text_soft),
+                                        );
+                                    }
+                                });
+                        }
                         let note = if cur_measured(&issue.id) {
                             "Check my changes at the end will measure the difference."
                         } else {
@@ -601,14 +614,14 @@ impl App {
             // Quiet choices along the bottom; the main button is in the Next bar.
             ui.add(egui::Separator::default().spacing(8.0));
             ui.horizontal(|ui| {
-                if quiet_link(ui, "Keep as is").on_hover_text("Stays listed under \"You chose to keep\" and stops counting against your score.").clicked() {
+                if theme::secondary(ui, "Keep as is").on_hover_text("Stays listed under \"You chose to keep\" and stops counting against your score.").clicked() {
                     action = Some("keep".into());
                 }
-                if quiet_link(ui, "Skip for now").clicked() {
+                if theme::secondary(ui, "Skip for now").clicked() {
                     action = Some("skip".into());
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if quiet_link(ui, "This looks wrong").on_hover_text("Saves a bug report you can look at first").clicked() {
+                    if small_btn(ui, "This looks wrong").on_hover_text("Saves a bug report you can look at first").clicked() {
                         action = Some("report".into());
                     }
                 });

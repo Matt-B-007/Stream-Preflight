@@ -724,7 +724,7 @@ impl App {
             egui::CollapsingHeader::new(RichText::new("Using Preflight with the keyboard").strong()).id_salt("help-keys").show(ui, |ui| {
                 theme::small(ui, "• Tab and Shift+Tab move between buttons; Enter or Space presses the one that's outlined.");
                 theme::small(ui, "• Ctrl+Enter does the Next step shown at the bottom.");
-                theme::small(ui, "• Alt+1 Home, Alt+2 Test, Alt+3 Fixes, Alt+4 Live, Alt+5 History. Ctrl+B folds the sidebar.");
+                theme::small(ui, "• Alt+1 Home, Alt+2 Test, Alt+3 Fixes, Alt+4 Live, Alt+5 History.");
                 theme::small(ui, "• Ctrl+K searches pages and commands, Ctrl+, opens Settings, ? lists every shortcut, Ctrl+Q quits.");
                 theme::small(ui, "• Every colour also has a word next to it (Change, Keep, OK, Great…), so nothing depends on colour alone.");
             });

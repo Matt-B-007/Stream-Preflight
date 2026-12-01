@@ -291,6 +291,8 @@ impl App {
             toast: None,
             crash_notice: crate::logger::unclean_last_time(),
             show_recording_popup: show_popup,
+            recording_popup: None,
+            detected_more: Vec::new(),
             confirm_clear: false,
             setup_name: String::new(),
             preview: None,
@@ -314,6 +316,8 @@ impl App {
             app.fail_banner = Some("Preflight closed unexpectedly last time.".into());
         }
         app.set_streams(crate::streamwatch::past_streams());
+        // Your last test is still there after a restart.
+        app.test = app.newest_saved_test();
         app.recompute();
         app.start_watch(&cc.egui_ctx);
         app.start_scan(cc.egui_ctx.clone(), true);
@@ -481,13 +485,42 @@ impl App {
         crate::util::dirs().tests.join(format!("{slug}.json"))
     }
 
+    /// The last test run with no game open, kept until the next test.
+    fn no_game_test_path() -> std::path::PathBuf {
+        crate::util::dirs().tests.join("_no_game.json")
+    }
+
     /// Keeps each game's last full test, so switching games shows its results.
+    /// A test with no game is kept too, until the next test of any kind.
     pub(super) fn save_game_test(t: &TestResult) {
-        if let Some(g) = t.game_running.clone().or_else(|| t.game_guess.clone())
-            && let Ok(j) = serde_json::to_string(t)
-        {
-            let _ = crate::config::write_atomic(&Self::game_test_path(&g), j.as_bytes());
-        }
+        let Ok(j) = serde_json::to_string(t) else {
+            return;
+        };
+        let path = match t.game_running.clone().or_else(|| t.game_guess.clone()) {
+            Some(g) => {
+                let _ = std::fs::remove_file(Self::no_game_test_path());
+                Self::game_test_path(&g)
+            }
+            None => Self::no_game_test_path(),
+        };
+        let _ = crate::config::write_atomic(&path, j.as_bytes());
+    }
+
+    /// The newest saved test (any game, or the no-game one), shown after a restart.
+    fn newest_saved_test(&self) -> Option<TestResult> {
+        let mut paths: Vec<std::path::PathBuf> = self
+            .st
+            .game_memory
+            .keys()
+            .map(|g| Self::game_test_path(g))
+            .collect();
+        paths.push(Self::no_game_test_path());
+        let newest = paths
+            .into_iter()
+            .filter_map(|p| Some((std::fs::metadata(&p).ok()?.modified().ok()?, p)))
+            .max_by_key(|(t, _)| *t)?;
+        let t = std::fs::read_to_string(newest.1).ok()?;
+        serde_json::from_str(&t).ok()
     }
 
     pub(super) fn load_game_test(game: &str) -> Option<TestResult> {
@@ -691,7 +724,11 @@ impl App {
 
     /// A dialog is open: pages and shortcuts behind it wait.
     pub(super) fn dialog_open(&self) -> bool {
-        self.report.is_some() || self.uninstall.is_some() || self.update_dialog
+        self.report.is_some()
+            || self.uninstall.is_some()
+            || self.update_dialog
+            || self.whats_new_open
+            || self.recording_popup.is_some()
     }
 
     pub(super) fn open_uninstall_box(&mut self) {
@@ -1586,6 +1623,22 @@ impl App {
         if !setting_changed && self.analysis.issues.iter().any(|i| i.id == cur.id) {
             return;
         }
+        // Long lists name the first change; the rest go under "Show all".
+        let mut more: Vec<String> = Vec::new();
+        let mut short = |items: &[String]| -> String {
+            match items {
+                [] => String::new(),
+                [one] => one.clone(),
+                [first, rest @ ..] => {
+                    more = items.to_vec();
+                    format!(
+                        "{first} and {} other setting{}",
+                        rest.len(),
+                        if rest.len() == 1 { "" } else { "s" }
+                    )
+                }
+            }
+        };
         let text = match cur.id.as_str() {
             "gpu_maxed" | "gpu_maybe" | "gpu_near" => {
                 let now = self.heavy_findings();
@@ -1597,7 +1650,8 @@ impl App {
                 if gone.is_empty() {
                     "your game settings changed.".to_string()
                 } else {
-                    format!("you changed: {}.", gone.join(", ").to_lowercase())
+                    let gone: Vec<String> = gone.iter().map(|g| g.to_lowercase()).collect();
+                    format!("you changed {}.", short(&gone))
                 }
             }
             "audio_balance" => {
@@ -1622,7 +1676,7 @@ impl App {
                     .unwrap_or_default()
             ),
             "encoder_lag" | "cpu_high" if obs_changed => {
-                format!("you changed {} in OBS.", obs_diff.join(", "))
+                format!("you changed {} in OBS.", short(&obs_diff))
             }
             "cpu_high" | "heat" => "your game settings changed.".into(),
             "recording_mismatch" => "your recording now uses the stream's settings.".into(),
@@ -1666,6 +1720,7 @@ impl App {
         ));
         self.fixed.push(cur.id.clone());
         self.detected = Some(text);
+        self.detected_more = more;
     }
 
     pub(super) fn next_line(&self) -> String {
@@ -1729,7 +1784,7 @@ impl App {
             },
             Screen::Results => {
                 let (imp, opt) = self.open_counts();
-                if imp + opt == 0 { "Nothing to change right now.".into() } else { format!("{}. Go through them one at a time in your pre-flight.", count_words(imp, opt)) }
+                if imp + opt == 0 { "Nothing to fix right now.".into() } else { format!("{}. Fixes goes through them one at a time.", count_words(imp, opt)) }
             }
             Screen::InFlight => {
                 if self.live.is_some() {
@@ -1755,8 +1810,11 @@ impl App {
                     "Run a test with this game to measure it, or go through the fixes OBS's settings show.".into()
                 } else if self.test.is_none() {
                     "Start your game, then run your first test.".into()
-                } else if imp + opt > 0 {
-                    format!("{}. Go through them one at a time.", count_words(imp, opt))
+                } else if imp > 0 {
+                    // Home's headline already says how many.
+                    "Go through the fixes one at a time.".into()
+                } else if opt > 0 {
+                    "Ready to stream. The optional fixes can wait.".into()
                 } else {
                     "Ready. Start streaming in OBS whenever you like.".into()
                 }

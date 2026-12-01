@@ -159,41 +159,62 @@ impl App {
             .family(theme::title_family())
             .strong(),
         );
-        ui.add_space(6.0);
-        egui::Frame::NONE
-            .fill(pal().card)
-            .stroke(egui::Stroke::new(1.0, pal().border))
-            .corner_radius(egui::CornerRadius::same(12))
-            .inner_margin(egui::Margin::same(4))
-            .show(ui, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    for (i, t) in tabs.iter().enumerate() {
-                        let on = tab == i;
-                        let b = egui::Button::new(RichText::new(*t).color(if on {
-                            pal().text
-                        } else {
-                            pal().text_soft
-                        }))
-                        .fill(if on {
-                            alpha(pal().accent, 40)
-                        } else {
-                            Color32::TRANSPARENT
-                        })
-                        .stroke(if on {
-                            egui::Stroke::new(1.0, alpha(pal().accent, 120))
-                        } else {
-                            egui::Stroke::NONE
-                        })
-                        .corner_radius(egui::CornerRadius::same(9));
-                        if ui.add(b).clicked() {
-                            tab = i;
-                        }
+        ui.add_space(10.0);
+        // The sections as a list down the left (like the other apps), so they
+        // never wrap or cramp in a narrow window; the section's page beside it.
+        ui.horizontal_top(|ui| {
+            ui.vertical(|ui| {
+                ui.set_width(176.0);
+                ui.spacing_mut().item_spacing.y = 2.0;
+                for (i, t) in tabs.iter().enumerate() {
+                    let on = tab == i;
+                    let (rect, resp) =
+                        ui.allocate_exact_size(Vec2::new(176.0, 34.0), egui::Sense::click());
+                    let p = ui.painter();
+                    if on {
+                        p.rect_filled(rect, egui::CornerRadius::same(8), alpha(pal().accent, 30));
+                        p.rect_filled(
+                            egui::Rect::from_min_size(rect.min, Vec2::new(3.0, rect.height())),
+                            egui::CornerRadius::same(2),
+                            pal().accent,
+                        );
+                    } else if resp.hovered() {
+                        p.rect_filled(rect, egui::CornerRadius::same(8), pal().control);
                     }
-                });
+                    if resp.has_focus() {
+                        p.rect_stroke(
+                            rect,
+                            egui::CornerRadius::same(8),
+                            egui::Stroke::new(1.5, pal().accent),
+                            egui::StrokeKind::Inside,
+                        );
+                    }
+                    p.text(
+                        egui::pos2(rect.min.x + 14.0, rect.center().y),
+                        egui::Align2::LEFT_CENTER,
+                        *t,
+                        egui::FontId::proportional(14.0),
+                        if on { pal().text } else { pal().text_soft },
+                    );
+                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Tab, true, *t));
+                    if resp
+                        .on_hover_cursor(egui::CursorIcon::PointingHand)
+                        .clicked()
+                    {
+                        tab = i;
+                    }
+                }
             });
-        self.settings_tab = tab as u8;
-        let tab = tab as u8;
-        ui.add_space(12.0);
+            ui.add_space(16.0);
+            ui.vertical(|ui| {
+                self.settings_tab = tab as u8;
+                self.ui_settings_page(ui, ctx, tab as u8);
+            });
+        });
+    }
+
+    /// One Settings section's page.
+    fn ui_settings_page(&mut self, ui: &mut Ui, ctx: &egui::Context, tab: u8) {
         let mut save = false;
         let mut recompute = false;
         let mut act: Option<NextAct> = None;
@@ -204,11 +225,11 @@ impl App {
                     ui,
                     "Used the first time Preflight sees a game. To change one game's style, pick the game in the bar at the top, then its style next to it.",
                 );
-                ui.horizontal_wrapped(|ui| {
-                    for st in [Style::Competitive, Style::Balanced, Style::Cinematic] {
-                        if ui
-                            .radio(self.st.default_style == st, style_label(st))
-                            .clicked()
+                // The same tiles as Get started.
+                let cur = self.st.default_style;
+                ui.columns(3, |cols| {
+                    for (i, (st, line)) in STYLE_LINES.into_iter().enumerate() {
+                        if choice_tile(&mut cols[i], cur == st, style_label(st), line) && cur != st
                         {
                             self.st.default_style = st;
                             save = true;
@@ -236,67 +257,74 @@ impl App {
             ui.add_space(10.0);
         }
         if tab == TAB_TRAY {
-            theme::card(ui, |ui| {
-                ui.horizontal(|ui| {
+            if self.tray.is_none() {
+                // Nothing here would do anything: say so in one line.
+                theme::card(ui, |ui| {
                     ui.label(RichText::new("System tray").size(16.0).strong());
-                    if self.tray.is_none() {
-                        ui.label(RichText::new("No tray found on this desktop").color(pal().muted));
+                    ui.label(
+                        RichText::new("No tray on this desktop, so Preflight minimizes and closes like any window, and opens the Live page when you go live.")
+                            .color(pal().text_soft),
+                    );
+                    save |= ui.checkbox(&mut self.st.tray_notifications, "Notifications when a test finishes, a stream ends, or the test flag may still be on").changed();
+                });
+            } else {
+                theme::card(ui, |ui| {
+                    ui.label(RichText::new("System tray").size(16.0).strong());
+                    // Without a tray these do nothing, so they show what will happen instead.
+                    let has_tray = self.tray.is_some();
+                    save |= checkbox_if(
+                        ui,
+                        has_tray,
+                        &mut self.st.minimize_to_tray,
+                        false,
+                        "Minimize to the tray",
+                        "No tray found on this desktop",
+                    );
+                    let close_to_tray = self.st.close_to_tray && has_tray;
+                    let live_opens = self.st.live_opens_window || !has_tray;
+                    ui.add_enabled_ui(has_tray, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.label("Close button:");
+                            if ui.radio(!close_to_tray, "Quits Preflight").clicked() {
+                                self.st.close_to_tray = false;
+                                save = true;
+                            }
+                            if ui.radio(close_to_tray, "Goes to the tray").clicked() {
+                                self.st.close_to_tray = true;
+                                save = true;
+                            }
+                        });
+                    });
+                    save |= ui.checkbox(&mut self.st.tray_notifications, "Notifications when a test finishes, a stream ends, or the test flag may still be on").changed();
+                    ui.add_space(6.0);
+                    ui.add_enabled_ui(has_tray, |ui| {
+                        ui.label(RichText::new("When you go live").strong());
+                        ui.horizontal(|ui| {
+                            if ui
+                                .radio(!live_opens, "Stay in the tray (the icon turns lime)")
+                                .clicked()
+                            {
+                                self.st.live_opens_window = false;
+                                save = true;
+                            }
+                            if ui.radio(live_opens, "Open the Live page").clicked() {
+                                self.st.live_opens_window = true;
+                                save = true;
+                            }
+                        });
+                    });
+                    if !self.can_hide {
+                        theme::small(
+                            ui,
+                            "On Wayland a window can't hide itself, so going to the tray closes the window and a small tray-only Preflight keeps watching OBS. Click the icon to open the window again.",
+                        );
                     }
-                });
-                // Without a tray these do nothing, so they show what will happen instead.
-                let has_tray = self.tray.is_some();
-                save |= checkbox_if(
-                    ui,
-                    has_tray,
-                    &mut self.st.minimize_to_tray,
-                    false,
-                    "Minimize to the tray",
-                    "No tray found on this desktop",
-                );
-                let close_to_tray = self.st.close_to_tray && has_tray;
-                let live_opens = self.st.live_opens_window || !has_tray;
-                ui.add_enabled_ui(has_tray, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label("Close button:");
-                        if ui.radio(!close_to_tray, "Quits Preflight").clicked() {
-                            self.st.close_to_tray = false;
-                            save = true;
-                        }
-                        if ui.radio(close_to_tray, "Goes to the tray").clicked() {
-                            self.st.close_to_tray = true;
-                            save = true;
-                        }
-                    });
-                });
-                save |= ui.checkbox(&mut self.st.tray_notifications, "Notifications when a test finishes, a stream ends, or the test flag may still be on").changed();
-                ui.add_space(6.0);
-                ui.add_enabled_ui(has_tray, |ui| {
-                    ui.label(RichText::new("When you go live").strong());
-                    ui.horizontal(|ui| {
-                        if ui
-                            .radio(!live_opens, "Stay in the tray (the icon turns lime)")
-                            .clicked()
-                        {
-                            self.st.live_opens_window = false;
-                            save = true;
-                        }
-                        if ui.radio(live_opens, "Open the Live page").clicked() {
-                            self.st.live_opens_window = true;
-                            save = true;
-                        }
-                    });
-                });
-                if !self.can_hide {
                     theme::small(
                         ui,
-                        "On Wayland a window can't hide itself, so going to the tray closes the window and a small tray-only Preflight keeps watching OBS. Click the icon to open the window again.",
+                        "Tray icon: grey when OBS isn't connected · plain when ready · lime while testing or live · amber dot when something needs you · red dot when something is wrong.",
                     );
-                }
-                theme::small(
-                    ui,
-                    "Tray icon: grey when OBS isn't connected · plain when ready · lime while testing or live · amber dot when something needs you · red dot when something is wrong.",
-                );
-            });
+                });
+            }
             ui.add_space(10.0);
             theme::card(ui, |ui| {
                 ui.label(RichText::new("Startup").size(16.0).strong());
@@ -1062,7 +1090,7 @@ impl App {
                         .checkbox(
                             &mut self.st.network_test_on_scan,
                             format!(
-                                "Test my upload speed during scans (uses up to about {} each time)",
+                                "Test my upload speed during scans (up to about {}, at most every 6 hours)",
                                 crate::util::fmt_bytes(crate::network::MAX_TEST_BYTES)
                             ),
                         )

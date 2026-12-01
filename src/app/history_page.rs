@@ -134,20 +134,9 @@ impl App {
             }
         });
         ui.add_space(10.0);
-        egui::CollapsingHeader::new(RichText::new("More history: readiness chart, upload speed by hour, original game settings, saved setups").strong()).id_salt("more-history").show(ui, |ui| {
-        let scores: Vec<f32> = self.history.entries.iter().filter(|e| e.score > 0).map(|e| e.score as f32).collect();
+        // Three small sections of their own, folded until you want them.
+        egui::CollapsingHeader::new(RichText::new("Upload speed by time of day").strong()).id_salt("hist-upload").show(ui, |ui| {
         theme::card(ui, |ui| {
-            ui.label(RichText::new("Readiness over time").strong());
-            if scores.is_empty() {
-                theme::muted(ui, "No scans yet.");
-            } else {
-                theme::spark_bars(ui, &scores, 100.0, pal().accent, 80.0);
-                theme::small(ui, format!("{} scans and tests", scores.len()));
-            }
-        });
-        ui.add_space(10.0);
-        theme::card(ui, |ui| {
-            ui.label(RichText::new("Your upload speed by time of day").strong());
             let hours = self.history.upload_by_hour();
             if hours.is_empty() {
                 theme::muted(ui, "Scan at different times to see patterns, like your internet slowing down in the evening.");
@@ -166,9 +155,9 @@ impl App {
                 });
             }
         });
-        ui.add_space(10.0);
+        });
+        egui::CollapsingHeader::new(RichText::new("Original game settings").strong()).id_salt("hist-orig").show(ui, |ui| {
         theme::card(ui, |ui| {
-            ui.label(RichText::new("Original game settings").strong());
             theme::muted(ui, "What each flagged setting was the first time Preflight saw it, so you can go back.");
             if self.history.originals.is_empty() {
                 theme::muted(ui, "Nothing recorded yet.");
@@ -185,36 +174,64 @@ impl App {
                 });
             }
         });
-        ui.add_space(10.0);
-        theme::card(ui, |ui| {
-            ui.label(RichText::new("Saved setups").strong());
-            ui.horizontal(|ui| {
-                ui.add(egui::TextEdit::singleline(&mut self.setup_name).hint_text("e.g. Ranked CS2").desired_width(220.0));
-                if theme::secondary(ui, "Save current setup").clicked() && !self.setup_name.trim().is_empty() {
-                    let s = history::SavedSetup {
-                        name: self.setup_name.trim().to_string(),
-                        time: crate::util::unix_now(),
-                        score: self.analysis.score,
-                        style: self.st.style_name().into(),
-                        output: self.analysis.current_output.clone(),
-                        encoder: self.obs.as_ref().map(|o| o.encoder_kind.clone()).unwrap_or_default(),
-                        notes: self.test.as_ref().map(|t| format!("GPU avg {:?}, CPU avg {:.0}%", t.gpu_avg.map(|g| g.round()), t.cpu_avg)).unwrap_or_default(),
-                    };
-                    self.history.save_setup(s);
-                    self.setup_name.clear();
-                }
-            });
-            egui::Grid::new("setups").num_columns(4).spacing([20.0, 4.0]).show(ui, |ui| {
-                for s in self.history.setups.iter().rev() {
-                    ui.label(RichText::new(&s.name).strong());
-                    ui.label(history::fmt_time(s.time));
-                    ui.label(RichText::new(format!("{}", s.score)).color(theme::score_color(s.score)));
-                    ui.label(format!("{} · {}", s.output, s.encoder));
-                    ui.end_row();
-                }
-            });
         });
-        });
+        egui::CollapsingHeader::new(RichText::new("Saved setups").strong())
+            .id_salt("hist-setups")
+            .show(ui, |ui| {
+                theme::card(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.setup_name)
+                                .hint_text("e.g. Ranked CS2")
+                                .desired_width(220.0),
+                        );
+                        if theme::secondary(ui, "Save current setup").clicked()
+                            && !self.setup_name.trim().is_empty()
+                        {
+                            let s = history::SavedSetup {
+                                name: self.setup_name.trim().to_string(),
+                                time: crate::util::unix_now(),
+                                score: self.analysis.score,
+                                style: self.st.style_name().into(),
+                                output: self.analysis.current_output.clone(),
+                                encoder: self
+                                    .obs
+                                    .as_ref()
+                                    .map(|o| o.encoder_kind.clone())
+                                    .unwrap_or_default(),
+                                notes: self
+                                    .test
+                                    .as_ref()
+                                    .map(|t| {
+                                        format!(
+                                            "GPU avg {:?}, CPU avg {:.0}%",
+                                            t.gpu_avg.map(|g| g.round()),
+                                            t.cpu_avg
+                                        )
+                                    })
+                                    .unwrap_or_default(),
+                            };
+                            self.history.save_setup(s);
+                            self.setup_name.clear();
+                        }
+                    });
+                    egui::Grid::new("setups")
+                        .num_columns(4)
+                        .spacing([20.0, 4.0])
+                        .show(ui, |ui| {
+                            for s in self.history.setups.iter().rev() {
+                                ui.label(RichText::new(&s.name).strong());
+                                ui.label(history::fmt_time(s.time));
+                                ui.label(
+                                    RichText::new(format!("{}", s.score))
+                                        .color(theme::score_color(s.score)),
+                                );
+                                ui.label(format!("{} · {}", s.output, s.encoder));
+                                ui.end_row();
+                            }
+                        });
+                });
+            });
     }
 
     // -----------------------------------------------------------------------

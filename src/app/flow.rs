@@ -9,14 +9,13 @@ use super::*;
 const CHANGELOG: &str = include_str!("../../CHANGELOG.md");
 
 /// Shortcuts shown on the shortcuts page and in hover hints.
-pub(super) const SHORTCUTS: [(&str, &str); 9] = [
+pub(super) const SHORTCUTS: [(&str, &str); 8] = [
     ("Ctrl+K", "Search for a command or page"),
     ("Ctrl+,", "Settings"),
     ("?", "This list of shortcuts"),
     ("Ctrl+Q", "Quit"),
     ("Ctrl+Enter", "Do the Next step shown at the bottom"),
     ("Alt+1 … Alt+5", "Home, Test, Fixes, Live, History"),
-    ("Ctrl+B", "Fold the sidebar to icons"),
     ("Esc", "Close a dialog"),
     ("↑ ↓ Enter", "Pick a result in command search"),
 ];
@@ -96,23 +95,23 @@ pub(super) fn matches(query: &str) -> Vec<(&'static str, Cmd)> {
 
 /// What's new, in plain words (the changelog has the technical details).
 pub(super) const WHATS_NEW_SUMMARY: &str =
-    "Fixes, and Preflight does less work in the background while you play.";
+    "A calmer look: fewer empty boxes, fewer words, and each count said once.";
 pub(super) const WHATS_NEW: [&str; 8] = [
-    "The upload speed test runs at start-up again for everyone.",
-    "Fixes no longer tells you to use your GPU encoder when OBS already does.",
-    "Skipped frames show during a recording test, not just afterwards.",
-    "Tray and start-up options show what will really happen when they can't be used.",
-    "Lighter on your PC: the encoder check, the OBS check and the waiting Test page all do much less.",
-    "Past streams: the newest 200 are kept, and History opens faster.",
-    "The welcome screen's leftover first page is gone; Get started on Home covers it.",
-    "Versions up to beta.7 can no longer update themselves: reinstall them with the one-line command.",
+    "Test shows no empty dials or readings before a test, and its steps are one line each.",
+    "Fixes: Keep as is, Skip for now and This looks wrong are buttons, and a long list of changes folds away.",
+    "Home says how many things to fix once, and keeps one main button on each screen.",
+    "Your last test, with or without a game, is still there after a restart.",
+    "Settings lists its sections down the left, and the style picker matches Get started.",
+    "The test-recording reminder comes at most once a day.",
+    "One sidebar: in a narrow window it drops its second lines instead of folding to icons.",
+    "History's extra sections are split up, and the readiness chart is gone.",
 ];
 
 /// The tour: 5 short steps.
 pub(super) const TOUR: [(&str, &str); 5] = [
     (
         "Welcome to Stream Preflight",
-        "It checks your game, OBS and PC before you go live, then explains what to change and where. It only reads settings; it never changes them.",
+        "It checks your game, OBS and PC before you go live, then explains what to fix and where. It only reads settings; it never changes them.",
     ),
     (
         "The top bar",
@@ -120,7 +119,7 @@ pub(super) const TOUR: [(&str, &str); 5] = [
     ),
     (
         "Test, then Fixes",
-        "Test makes a short recording and measures how your stream would look. Fixes lists what to change, most important first.",
+        "Test makes a short recording and measures how your stream would look. Fixes lists what to fix, most important first.",
     ),
     (
         "Live and History",
@@ -350,35 +349,34 @@ impl App {
         if !self.whats_new_open {
             return;
         }
-        let mut open = true;
-        let mut tour = false;
-        egui::Window::new(format!("What's new in v{}", crate::util::VERSION))
-            .collapsible(false)
-            .resizable(true)
-            .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
-            .default_width(560.0)
-            .open(&mut open)
-            .show(ctx, |ui| {
-                ui.label(RichText::new(WHATS_NEW_SUMMARY).strong());
-                egui::ScrollArea::vertical()
-                    .max_height(360.0)
-                    .show(ui, |ui| {
-                        for b in WHATS_NEW {
-                            ui.label(RichText::new(format!("• {b}")).color(pal().text_soft));
-                        }
-                    });
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    if theme::secondary(ui, "Show the tour").clicked() {
-                        tour = true;
-                    }
-                    if ui.link("Full changelog").clicked() {
-                        ctx.open_url(egui::OpenUrl::new_tab(
-                            "https://github.com/Matt-B-007/Stream-Preflight/blob/main/CHANGELOG.md",
-                        ));
+        let title = format!("What's new in v{}", crate::util::VERSION);
+        let (act, closed) = modal(ctx, "whats-new", &title, 560.0, |ui| {
+            let mut act = None;
+            ui.label(RichText::new(WHATS_NEW_SUMMARY).strong());
+            ui.add_space(4.0);
+            for b in WHATS_NEW {
+                ui.label(RichText::new(format!("• {b}")).color(pal().text_soft));
+            }
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                if theme::secondary(ui, "Show the tour").clicked() {
+                    act = Some(true);
+                }
+                if theme::secondary(ui, "Full changelog").clicked() {
+                    ctx.open_url(egui::OpenUrl::new_tab(
+                        "https://github.com/Matt-B-007/Stream-Preflight/blob/main/CHANGELOG.md",
+                    ));
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if theme::glow_button(ui, "Close").clicked() {
+                        act = Some(false);
                     }
                 });
             });
+            act
+        });
+        let tour = act == Some(true);
+        let open = !(closed || act == Some(false));
         if tour {
             self.whats_new_open = false;
             self.tour = Some(0);

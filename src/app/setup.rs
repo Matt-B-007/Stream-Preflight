@@ -109,23 +109,7 @@ impl App {
                     let mut picked: Option<Style> = None;
                     let cur = self.st.style;
                     ui.columns(3, |cols| {
-                        for (i, (st, line)) in [
-                            (
-                                Style::Competitive,
-                                "Highest frame rate. Lowers graphics first.",
-                            ),
-                            (
-                                Style::Balanced,
-                                "Smooth game and a clean stream. Upscaling first.",
-                            ),
-                            (
-                                Style::Cinematic,
-                                "Best-looking game. Caps the frame rate first.",
-                            ),
-                        ]
-                        .into_iter()
-                        .enumerate()
-                        {
+                        for (i, (st, line)) in STYLE_LINES.into_iter().enumerate() {
                             let title = if st == Style::Balanced {
                                 format!("{} · most people", style_label(st))
                             } else {

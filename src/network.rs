@@ -110,7 +110,7 @@ pub fn run(progress: Arc<std::sync::Mutex<f32>>, cancel: Arc<AtomicBool>) -> Net
             "Couldn't reach the speed-test server. Check your internet connection or firewall."
                 .into(),
         );
-        log::warn!("Network test: speed-test server unreachable");
+        warn_unreachable_daily();
         return r;
     }
     lat.sort_by(|x, y| x.partial_cmp(y).unwrap());
@@ -268,6 +268,24 @@ pub fn limits(p: crate::config::Platform) -> PlatformLimits {
             max_kbps_1080p60: 8000,
             note: "Kick accepts up to about 8000 kbps.",
         },
+    }
+}
+
+/// "Unreachable" is a warning once a day; after that (offline PCs try at
+/// every start) it's a debug line, so bug reports aren't full of it.
+fn warn_unreachable_daily() {
+    let mark = crate::util::dirs().logs.join(".net-unreachable");
+    let now = std::time::SystemTime::now();
+    let recent = std::fs::metadata(&mark)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| now.duration_since(t).ok())
+        .is_some_and(|age| age < Duration::from_secs(24 * 3600));
+    if recent {
+        log::debug!("Network test: speed-test server still unreachable");
+    } else {
+        log::warn!("Network test: speed-test server unreachable (said once a day)");
+        let _ = std::fs::write(&mark, b"");
     }
 }
 

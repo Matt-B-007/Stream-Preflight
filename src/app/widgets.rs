@@ -171,17 +171,10 @@ pub(super) fn lower_first(s: &str) -> String {
     }
 }
 
+/// A small action ("Dismiss", "This looks wrong"): a quiet button, not an
+/// underlined link, so actions and navigation look different.
 pub(super) fn link_small(ui: &mut Ui, text: &str) -> bool {
-    ui.add(
-        egui::Button::new(
-            RichText::new(text)
-                .size(12.0)
-                .color(pal().muted)
-                .underline(),
-        )
-        .frame(false),
-    )
-    .clicked()
+    small_btn(ui, text).clicked()
 }
 
 /// One compact Go-live row: pill, title, detail, optional action button.
@@ -293,6 +286,22 @@ pub(super) fn style_label(s: Style) -> &'static str {
         Style::Custom => "Custom",
     }
 }
+
+/// One line on what each style favours, the same on Get started and in Settings.
+pub(super) const STYLE_LINES: [(Style, &str); 3] = [
+    (
+        Style::Competitive,
+        "Highest frame rate. Lowers graphics first.",
+    ),
+    (
+        Style::Balanced,
+        "Smooth game and a clean stream. Upscaling first.",
+    ),
+    (
+        Style::Cinematic,
+        "Best-looking game. Caps the frame rate first.",
+    ),
+];
 
 /// The app logo: a paper plane over a check mark.
 pub(super) fn draw_logo(ui: &mut Ui, size: f32) {
@@ -468,7 +477,6 @@ pub(super) enum Icon {
     Fix,
     Live,
     History,
-    Expand,
 }
 
 #[derive(Clone, Copy)]
@@ -533,80 +541,7 @@ pub(super) fn paint_icon(p: &egui::Painter, c: egui::Pos2, icon: Icon, col: Colo
             p.add(arc(0.0, 0.0, 8.5, 0.0, 360.0));
             p.add(line(vec![pt(0.0, -4.5), pt(0.0, 0.0), pt(3.0, 2.0)]));
         }
-        Icon::Expand => {
-            p.add(line(vec![pt(-2.0, -5.0), pt(3.0, 0.0), pt(-2.0, 5.0)]));
-        }
     }
-}
-
-/// One icon in the folded sidebar: drawn with lines, a name on hover, and a badge.
-pub(super) fn rail_icon(
-    ui: &mut Ui,
-    icon: Icon,
-    tip: &str,
-    selected: bool,
-    badge: Badge,
-) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(Vec2::new(48.0, 42.0), egui::Sense::click());
-    let resp = resp
-        .on_hover_cursor(egui::CursorIcon::PointingHand)
-        .on_hover_text(tip);
-    let p = ui.painter();
-    if selected {
-        p.rect_filled(rect, egui::CornerRadius::same(10), alpha(pal().accent, 30));
-        p.rect_filled(
-            egui::Rect::from_min_size(rect.min, Vec2::new(3.0, rect.height())),
-            egui::CornerRadius::same(2),
-            pal().accent,
-        );
-    } else if resp.hovered() {
-        p.rect_filled(rect, egui::CornerRadius::same(10), pal().control);
-    }
-    if resp.has_focus() {
-        p.rect_stroke(
-            rect,
-            egui::CornerRadius::same(10),
-            egui::Stroke::new(1.5, pal().accent),
-            egui::StrokeKind::Inside,
-        );
-    }
-    let c = rect.center();
-    let col = if selected {
-        pal().text
-    } else {
-        pal().text_soft
-    };
-    paint_icon(p, c, icon, col);
-    match badge {
-        Badge::None => {}
-        Badge::Count(n) => {
-            let bc = egui::pos2(rect.max.x - 9.0, rect.min.y + 9.0);
-            p.circle_filled(bc, 8.0, theme::pal().amber);
-            p.text(
-                bc,
-                egui::Align2::CENTER_CENTER,
-                n.min(99).to_string(),
-                egui::FontId::monospace(10.0),
-                theme::DARK.on_fill, // dark ink on the amber badge, both themes
-            );
-        }
-        Badge::Tick => {
-            let b = egui::pos2(rect.max.x - 9.0, rect.max.y - 9.0);
-            p.add(egui::Shape::line(
-                vec![
-                    egui::pos2(b.x - 4.0, b.y),
-                    egui::pos2(b.x - 1.0, b.y + 3.0),
-                    egui::pos2(b.x + 4.0, b.y - 3.0),
-                ],
-                egui::Stroke::new(2.0, pal().success),
-            ));
-        }
-        Badge::Dot(dc) => {
-            p.circle_filled(egui::pos2(rect.max.x - 9.0, rect.max.y - 9.0), 4.0, dc);
-        }
-    }
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
-    resp
 }
 
 pub(super) fn quiet_link(ui: &mut Ui, text: &str) -> egui::Response {

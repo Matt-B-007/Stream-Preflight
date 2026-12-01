@@ -220,51 +220,36 @@ impl App {
     pub(super) fn page_header(&mut self, ui: &mut Ui, title: &str) {
         let (left, total) = self.fix_progress();
         let first_time = self.test.is_none() && self.st.game_memory.is_empty();
-        let important = self.open_counts().0;
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;
                 let (kick, head) = match self.step {
                     2 if first_time => ("Test · before you stream".to_string(), "Your first test".to_string()),
                     2 => ("Test · before you stream".to_string(), "Test while you play".to_string()),
-                    3 if left > 0 => (format!("Fixes · {} of {}", (total - left + 1).min(total), total), "Fix what matters".to_string()),
+                    3 if left > 0 => {
+                        // The total includes the optional ones; say how many, so it
+                        // squares with the sidebar badge (which counts only "to fix").
+                        let opt = self.open_counts().1;
+                        let pos = (total - left + 1).min(total);
+                        let kick = if opt > 0 {
+                            format!("Fixes · {pos} of {total} ({opt} optional)")
+                        } else {
+                            format!("Fixes · {pos} of {total}")
+                        };
+                        (kick, "Fix what matters".to_string())
+                    }
                     3 => ("Fixes".to_string(), "All fixes done".to_string()),
                     4 if self.live.is_some() => ("Home · you're live".to_string(), "Enjoy the stream".to_string()),
                     4 => ("Home · before you go live".to_string(), "Ready to go live".to_string()),
                     _ => ("Pre-flight".to_string(), title.to_string()),
                 };
                 ui.label(theme::caps(&kick, 12.0, pal().accent));
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(head).size(22.0).family(theme::title_family()).strong().color(pal().text));
-                    // One verdict, in words.
-                    let (v, c) = if important > 0 {
-                        // The same words as Home and the sidebar badge.
-                        let opt = self.open_counts().1;
-                        (
-                            if opt > 0 {
-                                format!("{important} to fix · {opt} optional")
-                            } else {
-                                format!("{important} to fix")
-                            },
-                            theme::pal().amber,
-                        )
-                    } else if self.test.is_none() && !self.returning {
-                        ("Not tested yet".to_string(), pal().muted)
-                    } else if left > 0 {
-                        (format!("Ready · {left} optional"), theme::pal().success)
-                    } else {
-                        ("Ready".to_string(), theme::pal().success)
-                    };
-                    egui::Frame::NONE
-                        .fill(alpha(c, 26))
-                        .stroke(egui::Stroke::new(1.0, alpha(c, 140)))
-                        .corner_radius(egui::CornerRadius::same(255))
-                        .inner_margin(egui::Margin::symmetric(12, 4))
-                        .show(ui, |ui| {
-                            ui.label(RichText::new(v).size(12.0).color(c));
-                        });
-                });
+                // The count lives in the sidebar badge (and Home's headline), not here too.
+                ui.label(RichText::new(head).size(22.0).family(theme::title_family()).strong().color(pal().text));
             });
+            if self.step == 2 && self.test.is_none() {
+                return;
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.add_space(12.0);
                 let why = ui.add(egui::Button::new(theme::caps("Why?", 12.0, pal().accent)).frame(false)).on_hover_cursor(egui::CursorIcon::PointingHand);
@@ -277,8 +262,10 @@ impl App {
                     self.ui_score_why(ui);
                 });
                 theme::dial(ui, self.analysis.setup_shown(), "Setup", pal().accent);
-                let sm = self.analysis.smoothness;
-                theme::dial(ui, sm, "Smoothness", sm.map(theme::score_color).unwrap_or(pal().muted));
+                // Smoothness is measured: no empty dial before there's a test.
+                if let Some(sm) = self.analysis.smoothness {
+                    theme::dial(ui, Some(sm), "Smoothness", theme::score_color(sm));
+                }
             });
         });
         ui.add_space(12.0);

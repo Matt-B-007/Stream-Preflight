@@ -283,40 +283,19 @@ impl App {
         }
     }
 
-    /// The sidebar is folded to icons: chosen by the user, or a narrow window.
-    pub(super) fn sidebar_folded(&self, width: f32) -> bool {
-        self.st.sidebar_collapsed || width < 1100.0
+    /// In a narrow window the sidebar drops its second lines to leave room for the page.
+    pub(super) fn sidebar_compact(width: f32) -> bool {
+        width < 1100.0
     }
 
     pub(super) fn ui_sidebar(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
-        let folded = self.sidebar_folded(ctx.content_rect().width());
+        let compact = Self::sidebar_compact(ctx.content_rect().width());
         let mut go_to: Option<Screen> = None;
         let mut step_to: Option<u8> = None;
-        let mut toggle = false;
         let on_pf = self.screen == Screen::Preflight;
-        let (left, total) = self.fix_progress();
         let test_done = self.test.is_some() || self.returning;
-        let game = self
-            .current_game()
-            .or_else(|| self.analysis.setup.game_name.clone());
-        let running = game
-            .as_ref()
-            .map(|g| self.games.iter().any(|x| &x.name == g && x.running))
-            .unwrap_or(false);
-        let gtext = game.clone().unwrap_or_else(|| "No game running yet".into());
         let live = self.live.is_some();
-        let pw_needed = self
-            .obs_error
-            .as_deref()
-            .map(|e| e.contains("password"))
-            .unwrap_or(false);
-        let (obs_txt, obs_col) = match &self.obs {
-            Some(o) if o.connected => ("OBS connected", pal().success),
-            _ if pw_needed => ("OBS needs its password", pal().warn),
-            Some(_) => ("OBS closed", pal().warn),
-            None => ("OBS not found", pal().muted),
-        };
         let update_line =
             matches!(&self.update_result, Some(Ok(u)) if u.newer && self.update_done.is_none());
 
@@ -340,207 +319,111 @@ impl App {
         } else {
             Badge::None
         };
-        let _ = (&game, running, &gtext, total);
-        if folded {
-            // ---- Icon rail
-            ui.vertical_centered(|ui| {
-                ui.spacing_mut().item_spacing.y = 4.0;
-                draw_logo(ui, 34.0);
-                ui.add_space(12.0);
-                if rail_icon(ui, Icon::Home, "Home", home_here, Badge::None).clicked() {
-                    go_to = Some(Screen::Home);
-                }
-                ui.add_space(6.0);
-                if rail_icon(
-                    ui,
-                    Icon::Test,
-                    if test_done {
-                        "Test · done"
-                    } else {
-                        "Test · before you stream"
-                    },
-                    test_here,
-                    if test_done { Badge::Tick } else { Badge::None },
-                )
-                .clicked()
-                {
-                    step_to = Some(2);
-                }
-                let fix_tip = if left > 0 {
-                    format!("Fixes · {left} left")
-                } else {
-                    "Fixes".to_string()
-                };
-                if rail_icon(ui, Icon::Fix, &fix_tip, fix_here, fix_badge).clicked() {
-                    step_to = Some(3);
-                }
-                let itip = match &self.live {
-                    Some(l) => format!("Live · {}", crate::streamwatch::fmt_t(l.elapsed)),
-                    None => "Live · not streaming".to_string(),
-                };
-                if rail_icon(
-                    ui,
-                    Icon::Live,
-                    &itip,
-                    self.screen == Screen::InFlight,
-                    live_badge,
-                )
-                .clicked()
-                {
-                    go_to = Some(Screen::InFlight);
-                }
-                if rail_icon(
-                    ui,
-                    Icon::History,
-                    "History · after you stream",
-                    hist_here,
-                    Badge::None,
-                )
-                .clicked()
-                {
-                    self.stream_sel = 0;
-                    go_to = Some(Screen::PostFlight);
-                }
-                // Settings and Help are top right (the gear and the ? menu), not here.
-                let rest = ui.available_height() - 56.0;
-                if rest > 0.0 {
-                    ui.add_space(rest);
-                }
-                let (r, resp) = ui.allocate_exact_size(Vec2::new(48.0, 14.0), egui::Sense::hover());
-                ui.painter().circle_filled(r.center(), 4.0, obs_col);
-                resp.on_hover_text(obs_txt);
-                let narrow = ctx.content_rect().width() < 1100.0;
-                let t = rail_icon(
-                    ui,
-                    Icon::Expand,
-                    if narrow {
-                        "The window is narrow, so the sidebar shows icons"
-                    } else {
-                        "Show names (Ctrl+B)"
-                    },
-                    false,
-                    Badge::None,
-                );
-                if t.clicked() && !narrow {
-                    toggle = true;
-                }
-            });
-        } else {
-            // ---- Full sidebar
-            draw_logo(ui, 36.0);
-            ui.add_space(16.0);
-            ui.spacing_mut().item_spacing.y = 3.0;
-            if nav_row(
-                ui,
+        let live_sub = match &self.live {
+            Some(l) => format!("Live · {}", crate::streamwatch::fmt_t(l.elapsed)),
+            None => "While you stream".to_string(),
+        };
+        let sub = |s: &str| {
+            if compact {
+                String::new()
+            } else {
+                s.to_string()
+            }
+        };
+        draw_logo(ui, 36.0);
+        ui.add_space(16.0);
+        ui.spacing_mut().item_spacing.y = 3.0;
+        // (icon, name, second line, here, badge, shortcut)
+        let rows = [
+            (
                 Icon::Home,
                 "Home",
-                "Your overview",
+                sub("Your overview"),
                 home_here,
                 Badge::None,
-            )
-            .clicked()
-            {
-                go_to = Some(Screen::Home);
-            }
-            ui.add_space(8.0);
-            if nav_row(
-                ui,
+                1u8,
+            ),
+            (
                 Icon::Test,
                 "Test",
-                "Before you stream",
+                sub("Before you stream"),
                 test_here,
                 if test_done { Badge::Tick } else { Badge::None },
-            )
-            .clicked()
-            {
-                step_to = Some(2);
-            }
-            if nav_row(
-                ui,
+                2,
+            ),
+            (
                 Icon::Fix,
                 "Fixes",
-                "What to change",
+                sub("What to fix"),
                 fix_here,
                 fix_badge,
-            )
-            .clicked()
-            {
-                step_to = Some(3);
-            }
-            let live_sub = match &self.live {
-                Some(l) => format!("Live · {}", crate::streamwatch::fmt_t(l.elapsed)),
-                None => "While you stream".to_string(),
-            };
-            if nav_row(
-                ui,
+                3,
+            ),
+            (
                 Icon::Live,
                 "Live",
-                &live_sub,
+                sub(&live_sub),
                 self.screen == Screen::InFlight,
                 live_badge,
-            )
-            .clicked()
-            {
-                go_to = Some(Screen::InFlight);
-            }
-            if nav_row(
-                ui,
+                4,
+            ),
+            (
                 Icon::History,
                 "History",
-                "After you stream",
+                sub("After you stream"),
                 hist_here,
                 Badge::None,
-            )
-            .clicked()
-            {
-                self.stream_sel = 0;
-                go_to = Some(Screen::PostFlight);
+                5,
+            ),
+        ];
+        for (icon, name, second, here, badge, key) in rows {
+            if key == 2 {
+                ui.add_space(8.0);
             }
-            // Settings and Help are top right (the gear and the ? menu), not here.
-            let rest = ui.available_height() - if update_line { 64.0 } else { 40.0 };
-            if rest > 0.0 {
-                ui.add_space(rest);
-            }
-            ui.add_space(6.0);
-            if let Some(Ok(u)) = &self.update_result
-                && update_line
-            {
-                let l = format!("v{} available", u.latest);
-                if ui
-                    .add(
-                        egui::Button::new(RichText::new(l).size(12.0).color(pal().accent))
-                            .frame(false),
-                    )
-                    .on_hover_text("See what's new and update")
-                    .clicked()
-                {
-                    self.update_dialog = true;
+            let r = nav_row(ui, icon, name, &second, here, badge)
+                .on_hover_text(format!("{name} (Alt+{key})"));
+            if r.clicked() {
+                match key {
+                    1 => go_to = Some(Screen::Home),
+                    2 => step_to = Some(2),
+                    3 => step_to = Some(3),
+                    4 => go_to = Some(Screen::InFlight),
+                    _ => {
+                        self.stream_sel = 0;
+                        go_to = Some(Screen::PostFlight);
+                    }
                 }
             }
-            ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new(format!("v{}", crate::util::VERSION))
-                        .size(12.0)
-                        .monospace()
-                        .color(pal().muted),
-                );
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui
-                        .add(
-                            egui::Button::new(RichText::new("«").size(14.0).color(pal().muted))
-                                .frame(false),
-                        )
-                        .on_hover_text("Show icons only (Ctrl+B)")
-                        .clicked()
-                    {
-                        toggle = true;
-                    }
-                });
-            });
         }
+        // Settings and Help are top right (the gear and the ? menu), not here.
+        let rest = ui.available_height() - if update_line { 64.0 } else { 40.0 };
+        if rest > 0.0 {
+            ui.add_space(rest);
+        }
+        ui.add_space(6.0);
+        if let Some(Ok(u)) = &self.update_result
+            && update_line
+        {
+            let l = format!("v{} available", u.latest);
+            if ui
+                .add(
+                    egui::Button::new(RichText::new(l).size(12.0).color(pal().accent)).frame(false),
+                )
+                .on_hover_text("See what's new and update")
+                .clicked()
+            {
+                self.update_dialog = true;
+            }
+        }
+        ui.label(
+            RichText::new(format!("v{}", crate::util::VERSION))
+                .size(12.0)
+                .monospace()
+                .color(pal().muted),
+        );
 
-        // Keyboard: Alt+1..5 = Home, Test, Fixes, Live, History; Ctrl+B folds the sidebar.
-        let (keys, ctrl_b) = ctx.input_mut(|i| {
+        // Keyboard: Alt+1..5 = Home, Test, Fixes, Live, History.
+        let keys = ctx.input_mut(|i| {
             let mut k = None;
             for (n, key) in [
                 (1u8, egui::Key::Num1),
@@ -553,29 +436,10 @@ impl App {
                     k = Some(n);
                 }
             }
-            // Ctrl+B however the platform reports it (some keyboards send Ctrl+Shift states).
-            let b = i.consume_key(egui::Modifiers::COMMAND, egui::Key::B)
-                || (i.modifiers.command && i.key_pressed(egui::Key::B));
-            (k, b)
+            k
         });
         // Pages don't change behind an open dialog.
         let keys = if self.dialog_open() { None } else { keys };
-        if ctrl_b {
-            toggle = true;
-        }
-        if toggle {
-            self.st.sidebar_collapsed = !self.st.sidebar_collapsed;
-            self.st.save();
-            if self.st.sidebar_collapsed && !self.st.hints_seen.iter().any(|h| h == "rail") {
-                self.st.hints_seen.push("rail".into());
-                self.st.save();
-                self.toast(
-                    &ctx,
-                    "Icons only. Hover an icon to see its name; Ctrl+B brings the names back."
-                        .to_string(),
-                );
-            }
-        }
         match keys {
             Some(1) => go_to = Some(Screen::Home),
             Some(2) => step_to = Some(2),
@@ -633,16 +497,10 @@ impl App {
                         if open.is_empty() {
                             Some(("Ready to go live".into(), NextAct::Step(4)))
                         } else if important == 0 {
-                            Some((
-                                format!(
-                                    "Next: {} optional improvement{}",
-                                    open.len(),
-                                    if open.len() == 1 { "" } else { "s" }
-                                ),
-                                NextAct::Step(3),
-                            ))
+                            Some(("See the optional fixes".into(), NextAct::Step(3)))
                         } else {
-                            Some((format!("Next: {important} to fix"), NextAct::Step(3)))
+                            // The count is in the sentence beside it; the button just goes.
+                            Some(("See the fixes".into(), NextAct::Step(3)))
                         }
                     } else if !self.obs.as_ref().map(|o| o.connected).unwrap_or(false) {
                         Some(("Connect OBS".into(), NextAct::ConnectObs))
@@ -710,7 +568,7 @@ impl App {
                 } else if self.test.is_none() || self.want_new_test {
                     Some(("Open Test".into(), NextAct::Step(2)))
                 } else if imp > 0 {
-                    Some((format!("Next: {imp} to fix"), NextAct::Step(3)))
+                    Some(("See the fixes".into(), NextAct::Step(3)))
                 } else if opt > 0 {
                     Some(("See the optional fixes".into(), NextAct::Step(3)))
                 } else {
@@ -1300,6 +1158,11 @@ impl App {
                 }
             }
             let gtext = game.clone().unwrap_or_else(|| "No game running".into());
+            // A menu only when there's another game to pick.
+            let can_switch = self
+                .switch_options()
+                .iter()
+                .any(|g| Some(g) != game.as_ref());
             let gr = status_chip(
                 ui,
                 if running {
@@ -1310,10 +1173,14 @@ impl App {
                 &gtext,
                 "",
                 false,
-                true,
-            )
-            .on_hover_text("Switch game");
-            self.game_menu(&gr);
+                can_switch,
+            );
+            if can_switch {
+                let gr = gr.on_hover_text("Switch game");
+                self.game_menu(&gr);
+            } else {
+                gr.on_hover_text("Start a game and Preflight spots it");
+            }
             let sr = status_chip(ui, None, style_label(self.st.style), "", false, true)
                 .on_hover_text("How Preflight orders your fixes");
             self.style_menu(&sr, &ctx);
