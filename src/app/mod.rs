@@ -19,6 +19,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
 
+mod connect;
 mod fixes;
 mod flow;
 mod help;
@@ -92,7 +93,6 @@ enum Screen {
     PostFlight,
     /// While you're live.
     InFlight,
-    History,
     Settings,
     Help,
 }
@@ -188,6 +188,15 @@ pub struct App {
     screen: Screen,
     /// Which Get started page the Setup screen shows.
     setup_page: SetupPage,
+    /// When to check a just-typed password (a moment after the last key).
+    connect_at: Option<f64>,
+    /// "Test done · stop recording" has been sent for this test.
+    measure_pinged: bool,
+    /// Live alerts: the worst level already told about, and when.
+    live_alert_level: u8,
+    live_alert_at: f64,
+    /// Whether a program called "obs" is running, and when that was looked up.
+    obs_proc: Option<(f64, bool)>,
     /// Settings › Privacy folder sizes, and when they were read.
     storage_sizes: Option<(f64, Vec<(usize, u64)>)>,
     /// Games with saved results, refreshed by recompute.
@@ -363,6 +372,8 @@ pub struct App {
 impl eframe::App for App {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.poll_jobs(ctx);
+        let t = ctx.input(|i| i.time);
+        self.connect_tick(ctx, t);
         self.tray_logic(ctx);
         let t_now = ctx.input(|i| i.time);
         self.track_readings(t_now);
@@ -589,7 +600,6 @@ impl eframe::App for App {
                             Screen::Results => self.ui_results(ui),
                             Screen::PostFlight => self.ui_postflight(ui),
                             Screen::InFlight => self.ui_inflight(ui),
-                            Screen::History => self.ui_history(ui),
                             Screen::Settings => self.ui_settings(ui, &ctx),
                             Screen::Help => self.ui_help(ui),
                             Screen::Setup => {}

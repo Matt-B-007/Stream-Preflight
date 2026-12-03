@@ -133,31 +133,34 @@ impl App {
 
     pub(super) fn ui_settings(&mut self, ui: &mut Ui, ctx: &egui::Context) {
         ui.label(theme::caps("Settings", 12.0, pal().accent));
-        let tabs = [
-            "General",
-            "Appearance",
-            "Updates",
-            "Privacy",
-            "OBS & PCs",
-            "Tray & notifications",
-            "Advanced",
-            "About & uninstall",
+        // Five sections; each shows one or more groups of settings, one after
+        // another. (settings_tab is still a group, so links can open one.)
+        let sections: [(&str, &str, &[u8]); 5] = [
+            ("General", "General", &[TAB_GENERAL, TAB_APPEARANCE]),
+            ("OBS & PCs", "OBS and your PCs", &[TAB_OBS]),
+            (
+                "Notifications & tray",
+                "Notifications and tray",
+                &[TAB_TRAY],
+            ),
+            ("Privacy", "Privacy and data", &[TAB_PRIVACY]),
+            (
+                "Updates & about",
+                "Updates and about",
+                &[TAB_UPDATES, TAB_ADVANCED, TAB_ABOUT],
+            ),
         ];
-        let mut tab = (self.settings_tab as usize).min(tabs.len() - 1);
+        let cur = sections
+            .iter()
+            .position(|(_, _, g)| g.contains(&self.settings_tab))
+            .unwrap_or(0);
+        let mut tab = cur;
+        let tabs: Vec<&str> = sections.iter().map(|(n, _, _)| *n).collect();
         ui.label(
-            RichText::new(match tab as u8 {
-                TAB_GENERAL => "General",
-                TAB_APPEARANCE => "Appearance",
-                TAB_UPDATES => "Updates",
-                TAB_PRIVACY => "Privacy and data",
-                TAB_OBS => "OBS and your PCs",
-                TAB_TRAY => "Tray and notifications",
-                TAB_ADVANCED => "Advanced",
-                _ => "About and uninstall",
-            })
-            .size(22.0)
-            .family(theme::title_family())
-            .strong(),
+            RichText::new(sections[cur].1)
+                .size(22.0)
+                .family(theme::title_family())
+                .strong(),
         );
         ui.add_space(10.0);
         // The sections as a list down the left (like the other apps), so they
@@ -207,8 +210,12 @@ impl App {
             });
             ui.add_space(16.0);
             ui.vertical(|ui| {
-                self.settings_tab = tab as u8;
-                self.ui_settings_page(ui, ctx, tab as u8);
+                if tab != cur {
+                    self.settings_tab = sections[tab].2[0];
+                }
+                for g in sections[tab].2 {
+                    self.ui_settings_page(ui, ctx, *g);
+                }
             });
         });
     }
@@ -499,18 +506,8 @@ impl App {
                         }
                     });
                 }
-                egui::Grid::new("obs-conn")
-                    .num_columns(2)
-                    .spacing([16.0, 8.0])
-                    .show(ui, |ui| {
-                        ui.label("Password");
-                        ui.add(
-                            egui::TextEdit::singleline(&mut self.password)
-                                .password(true)
-                                .desired_width(260.0),
-                        );
-                        ui.end_row();
-                    });
+                ui.label("Password");
+                self.ui_password_box(ui, ctx);
                 if ui
                     .checkbox(
                         &mut self.st.obs_remember_password,
@@ -522,23 +519,6 @@ impl App {
                     if !self.st.obs_remember_password {
                         crate::config::forget_secret();
                     }
-                }
-                let busy = self.conn_rx.is_some();
-                if ui
-                    .add_enabled(
-                        !busy,
-                        egui::Button::new(if busy {
-                            "Connecting…"
-                        } else {
-                            "Test connection"
-                        }),
-                    )
-                    .clicked()
-                {
-                    if self.st.obs_remember_password && !self.password.is_empty() {
-                        crate::config::save_secret(&self.password);
-                    }
-                    self.connect_obs(ctx);
                 }
             });
             ui.add_space(10.0);
@@ -1072,10 +1052,23 @@ impl App {
                         .changed();
                     save |= ui
                         .checkbox(
+                            &mut self.st.live_alerts,
+                            "While live, tell me when frames start dropping",
+                        )
+                        .changed();
+                    save |= ui
+                        .checkbox(&mut self.st.notify_sound, "Play a sound with these")
+                        .changed();
+                    save |= ui
+                        .checkbox(
                             &mut self.st.remind_delete_recording,
                             "Remind me I can delete test recordings",
                         )
                         .changed();
+                    theme::small(
+                        ui,
+                        "Shown when Preflight isn't the window in front, so they reach you in your game.",
+                    );
                 });
                 ui.add_space(10.0);
             }

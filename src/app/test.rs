@@ -925,6 +925,9 @@ impl App {
             };
             let mut chosen: Option<&str> = None;
             let (kname, kdesc) = match kind {
+                "quick" if self.test.is_none() => {
+                    ("Quick test", "about 1 minute · picked for your first test")
+                }
                 "quick" => (
                     "Quick check",
                     "about 1 minute · compares with your last test",
@@ -964,7 +967,7 @@ impl App {
                 let tiles = [
                     ("full", "Full test · 2 min", if separate_gpu_rec { "Measures your recording. Pick stream + record to include your stream too." } else { "Measures your stream settings while you play. Recommended." }),
                     ("stream_record", "Stream + record · 2 min", if separate_gpu_rec { "Recommended for you: you record with its own encoder, so this measures your real load." } else { "For when you stream and record at the same time (Twitch test mode)." }),
-                    ("quick", "Quick check · 1 min", "After a change: a shorter test to compare with the last one."),
+                    ("quick", "Quick test · 1 min", "Shorter: enough for a first look, or to compare after a change."),
                 ];
                 for (i, (id, name, desc)) in tiles.into_iter().enumerate() {
                     if choice_tile(&mut cols[i], kind == id, name, desc) {
@@ -973,6 +976,18 @@ impl App {
                 }
             });
             }
+            // So the player hears about it in the game.
+            ui.horizontal_wrapped(|ui| {
+                let mut ch = ui
+                    .checkbox(&mut self.st.notify_test_done, "Notify me when it's done")
+                    .changed();
+                ch |= ui
+                    .checkbox(&mut self.st.notify_sound, "Play a sound too")
+                    .changed();
+                if ch {
+                    self.st.save();
+                }
+            });
             if let Some(id) = chosen {
                 self.test_choice_open = false;
                 self.quick_next = id == "quick";

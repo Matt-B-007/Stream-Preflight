@@ -200,14 +200,17 @@ fn visuals(c: &Palette) -> egui::Visuals {
     // Popups and menus stay solid so text over them is easy to read.
     v.window_fill = c.card;
     v.window_stroke = Stroke::new(1.0, c.border_strong);
-    v.window_corner_radius = CornerRadius::same(16);
-    v.menu_corner_radius = CornerRadius::same(12);
+    // Closer to KDE's Breeze: tighter corners on dialogs and menus.
+    v.window_corner_radius = CornerRadius::same(12);
+    v.menu_corner_radius = CornerRadius::same(8);
     v.extreme_bg_color = c.inset;
     v.faint_bg_color = c.card;
     v.override_text_color = Some(c.text);
     v.hyperlink_color = c.accent;
     v.selection.bg_fill = c.accent_bg;
-    v.selection.stroke = Stroke::new(1.0, c.accent);
+    // Also the focus ring on a text box: thick enough to see, like Breeze's.
+    v.selection.stroke = Stroke::new(1.5, c.accent);
+    v.text_cursor.stroke = Stroke::new(2.0, c.accent);
     v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, c.border);
     v.widgets.noninteractive.fg_stroke = Stroke::new(1.0, c.text);
     for w in [
@@ -255,7 +258,11 @@ pub fn apply(ctx: &egui::Context) {
         s.spacing.interact_size.y = 32.0;
         s.spacing.slider_width = 280.0;
         s.spacing.window_margin = Margin::same(24);
-        s.spacing.menu_margin = Margin::same(8);
+        s.spacing.menu_margin = Margin::same(6);
+        // Menu rows and tooltips behave more like the desktop's own.
+        s.spacing.menu_spacing = 4.0;
+        s.interaction.tooltip_delay = 0.4;
+        s.spacing.scroll.handle_min_length = 24.0;
         // Scrollbars get their own space, so cards never run underneath them.
         s.spacing.scroll = egui::style::ScrollStyle::solid();
         s.spacing.scroll.bar_width = 8.0;
@@ -442,12 +449,23 @@ pub fn read_tag(ui: &mut Ui, from: &str) {
 }
 
 pub fn score_color(score: u8) -> Color32 {
-    if score >= 90 {
+    if score >= 75 {
         pal().success
-    } else if score >= 70 {
+    } else if score >= 50 {
         pal().warn
     } else {
         pal().bad
+    }
+}
+
+/// The word that goes with a score, on the same steps as its colour:
+/// Great 90+, Good 75+, Needs work 50+, Rough below.
+pub fn score_word(score: u8) -> &'static str {
+    match score {
+        90.. => "Great",
+        75..=89 => "Good",
+        50..=74 => "Needs work",
+        _ => "Rough",
     }
 }
 
@@ -682,10 +700,17 @@ pub fn glow_button(ui: &mut Ui, text: &str) -> egui::Response {
 }
 
 /// A round instrument dial with tick marks, for a 0–100 score.
+/// A score dial with the number, the word for it (Good, Needs work…) and
+/// what it measures, in plain words, under it.
 pub fn dial(ui: &mut Ui, value: Option<u8>, label: &str, col: Color32) -> egui::Response {
-    let size = 84.0;
-    let (rect, resp) =
-        ui.allocate_exact_size(Vec2::new(size + 8.0, size + 10.0), egui::Sense::hover());
+    let size: f32 = 84.0;
+    let lab = ui.painter().layout_no_wrap(
+        label.to_string(),
+        egui::FontId::proportional(12.0),
+        pal().text_soft,
+    );
+    let w = (size + 8.0).max(lab.size().x + 4.0);
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(w, size + 26.0), egui::Sense::hover());
     let p = ui.painter();
     let c = egui::pos2(rect.center().x, rect.min.y + size / 2.0);
     let r = size / 2.0 - 8.0;
@@ -714,50 +739,39 @@ pub fn dial(ui: &mut Ui, value: Option<u8>, label: &str, col: Color32) -> egui::
     if let Some(v) = value {
         let end = start + sweep * v as f32 / 100.0;
         p.add(egui::Shape::line(arc(start, end), Stroke::new(6.0, col)));
+        p.text(
+            c,
+            egui::Align2::CENTER_CENTER,
+            v.to_string(),
+            egui::FontId::monospace(22.0),
+            pal().text,
+        );
     }
-    match value {
-        Some(v) => {
-            p.text(
-                c,
-                egui::Align2::CENTER_CENTER,
-                v.to_string(),
-                egui::FontId::monospace(22.0),
-                pal().text,
-            );
-        }
-        None => {
-            p.text(
-                egui::pos2(c.x, c.y - 6.0),
-                egui::Align2::CENTER_CENTER,
-                "NOT",
-                egui::FontId::proportional(10.5),
-                pal().muted,
-            );
-            p.text(
-                egui::pos2(c.x, c.y + 6.0),
-                egui::Align2::CENTER_CENTER,
-                "TESTED",
-                egui::FontId::proportional(10.5),
-                pal().muted,
-            );
-        }
-    }
-    let mut job = egui::text::LayoutJob::simple_singleline(
-        label.to_uppercase(),
-        egui::FontId::proportional(12.0),
-        pal().muted,
+    // The word, in the score's own colour, then what it measures.
+    let word = match value {
+        Some(v) => score_word(v),
+        None => "Not measured",
+    };
+    p.text(
+        egui::pos2(c.x, rect.min.y + size - 6.0),
+        egui::Align2::CENTER_TOP,
+        word,
+        egui::FontId::proportional(14.0),
+        value.map(score_color).unwrap_or(pal().muted),
     );
-    if let Some(sec) = job.sections.first_mut() {
-        sec.format.extra_letter_spacing = 1.6;
-    }
-    let g = p.layout_job(job);
     p.galley(
-        egui::pos2(rect.center().x - g.size().x / 2.0, rect.max.y - g.size().y),
-        g,
-        pal().muted,
+        egui::pos2(
+            rect.center().x - lab.size().x / 2.0,
+            rect.max.y - lab.size().y,
+        ),
+        lab,
+        pal().text_soft,
     );
     resp.on_hover_text(match value {
-        Some(v) => format!("{label} {v} of 100"),
+        Some(v) => format!(
+            "{label}: {v} of 100 ({}). 75 and up is good, 90 and up is great.",
+            score_word(v)
+        ),
         None => format!("{label}: not measured yet"),
     })
 }

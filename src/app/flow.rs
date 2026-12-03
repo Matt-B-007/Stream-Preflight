@@ -15,7 +15,10 @@ pub(super) const SHORTCUTS: [(&str, &str); 8] = [
     ("?", "This list of shortcuts"),
     ("Ctrl+Q", "Quit"),
     ("Ctrl+Enter", "Do the Next step shown at the bottom"),
-    ("Alt+1 … Alt+5", "Home, Test, Fixes, Live, History"),
+    (
+        "Alt+1 … Alt+6",
+        "Home, Test, Fixes, Live, History, Your setup",
+    ),
     ("Esc", "Close a dialog"),
     ("↑ ↓ Enter", "Pick a result in command search"),
 ];
@@ -95,16 +98,17 @@ pub(super) fn matches(query: &str) -> Vec<(&'static str, Cmd)> {
 
 /// What's new, in plain words (the changelog has the technical details).
 pub(super) const WHATS_NEW_SUMMARY: &str =
-    "A calmer look: fewer empty boxes, fewer words, and each count said once.";
-pub(super) const WHATS_NEW: [&str; 8] = [
-    "Test shows no empty dials or readings before a test, and its steps are one line each.",
-    "Fixes: Keep as is, Skip for now and This looks wrong are buttons, and a long list of changes folds away.",
-    "Home says how many things to fix once, and keeps one main button on each screen.",
-    "Your last test, with or without a game, is still there after a restart.",
-    "Settings lists its sections down the left, and the style picker matches Get started.",
-    "The test-recording reminder comes at most once a day.",
-    "One sidebar: in a narrow window it drops its second lines instead of folding to icons.",
-    "History's extra sections are split up, and the readiness chart is gone.",
+    "Easier to start, easier to understand, and it tells you things while you play.";
+pub(super) const WHATS_NEW: [&str; 9] = [
+    "Connecting OBS is three steps with drawings of where to click, and the password is checked as soon as you paste it.",
+    "If it can't connect, it says why in one line: OBS isn't open, the server is off, or the password didn't work.",
+    "Scores have a word under them (Great, Good, Needs work, Rough) and plain names: How smooth it ran, Your settings.",
+    "Each fix says what it gets you first, explains the setting, and has Show me where: a drawing of the place in OBS.",
+    "Your first test is the 1-minute one, and Preflight tells you when to stop recording, with an optional sound.",
+    "While live, a notification when frames start dropping, and the tray dot turns amber or red.",
+    "Your setup is in the sidebar, History is one page, and Settings has five sections.",
+    "After a retest, Home shows what your changes did: before and after.",
+    "Menus, text boxes and focus rings look more at home on KDE.",
 ];
 
 /// The tour: 5 short steps.

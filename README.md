@@ -97,7 +97,7 @@ In OBS: **Tools › WebSocket Server Settings › Enable WebSocket server**. Cop
 | ? | All shortcuts |
 | Ctrl+Q | Quit |
 | Ctrl+Enter | The Next step shown at the bottom |
-| Alt+1 … Alt+5 | Home, Test, Fixes, Live, History |
+| Alt+1 … Alt+6 | Home, Test, Fixes, Live, History, Your setup |
 | Ctrl+B | Fold the sidebar to icons |
 
 Help, What's new, the tour and Report a problem are in the **?** menu, top right.

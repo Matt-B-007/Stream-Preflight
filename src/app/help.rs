@@ -634,7 +634,7 @@ impl App {
                 &[
                     "In OBS, open Tools › WebSocket Server Settings.",
                     "Tick \"Enable WebSocket server\". Click \"Show Connect Info\" and copy the password.",
-                    "Paste it in Preflight's Settings › OBS connection, then click Test connection.",
+                    "Paste it in Preflight's Settings › OBS & PCs (or click Paste). Preflight checks it straight away.",
                     "Still nothing? Make sure OBS is open and the port matches (4455 unless you changed it, under Settings › Advanced).",
                 ],
             ),
@@ -721,10 +721,21 @@ impl App {
                 }
                 theme::small(ui, "Then delete the Preflight program file. That's all: Preflight doesn't install anything else.");
             });
+            egui::CollapsingHeader::new(RichText::new("Words explained").strong())
+                .id_salt("help-words")
+                .show(ui, |ui| {
+                    for (term, meaning, _) in super::connect::GLOSSARY {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(RichText::new(*term).strong());
+                            ui.label(RichText::new(*meaning).color(pal().text_soft));
+                        });
+                        ui.add_space(2.0);
+                    }
+                });
             egui::CollapsingHeader::new(RichText::new("Using Preflight with the keyboard").strong()).id_salt("help-keys").show(ui, |ui| {
                 theme::small(ui, "• Tab and Shift+Tab move between buttons; Enter or Space presses the one that's outlined.");
                 theme::small(ui, "• Ctrl+Enter does the Next step shown at the bottom.");
-                theme::small(ui, "• Alt+1 Home, Alt+2 Test, Alt+3 Fixes, Alt+4 Live, Alt+5 History.");
+                theme::small(ui, "• Alt+1 Home, Alt+2 Test, Alt+3 Fixes, Alt+4 Live, Alt+5 History, Alt+6 Your setup.");
                 theme::small(ui, "• Ctrl+K searches pages and commands, Ctrl+, opens Settings, ? lists every shortcut, Ctrl+Q quits.");
                 theme::small(ui, "• Every colour also has a word next to it (Change, Keep, OK, Great…), so nothing depends on colour alone.");
             });

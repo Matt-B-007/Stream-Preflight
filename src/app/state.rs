@@ -177,6 +177,11 @@ impl App {
             password,
             screen,
             setup_page: SetupPage::ConnectObs,
+            connect_at: None,
+            measure_pinged: false,
+            live_alert_level: 0,
+            live_alert_at: -1000.0,
+            obs_proc: None,
             storage_sizes: None,
             saved_list: Vec::new(),
             poll_worker: None,
@@ -318,6 +323,10 @@ impl App {
         app.set_streams(crate::streamwatch::past_streams());
         // Your last test is still there after a restart.
         app.test = app.newest_saved_test();
+        // A brand-new user's first test is the 1-minute one.
+        if app.test.is_none() {
+            app.quick_next = true;
+        }
         app.recompute();
         app.start_watch(&cc.egui_ctx);
         app.start_scan(cc.egui_ctx.clone(), true);
@@ -957,6 +966,26 @@ impl App {
     pub(super) fn poll_jobs(&mut self, ctx: &egui::Context) {
         let mut done = false;
         let mut changed = false;
+        // The bar is full: tell the player, who's in the game, to stop recording.
+        if !self.measure_pinged
+            && self.st.notify_test_done
+            && let Some(h) = &self.test_handle
+            && h.phase() == Phase::Measuring
+            && h.state
+                .lock()
+                .map(|s| s.elapsed >= s.target)
+                .unwrap_or(false)
+        {
+            self.measure_pinged = true;
+            self.notify_away(
+                ctx,
+                "Test done · stop recording",
+                "Stop recording in OBS and Preflight shows your results.",
+            );
+        }
+        if self.test_handle.is_none() {
+            self.measure_pinged = false;
+        }
         if let Some(job) = self.scan.as_mut() {
             while let Ok(m) = job.rx.try_recv() {
                 match m {
@@ -1053,6 +1082,14 @@ impl App {
             self.obs = s;
             self.obs_error = e;
             self.conn_rx = None;
+            // Keep the password only once it has worked, so a mistyped
+            // attempt never replaces a good one.
+            if self.obs.as_ref().is_some_and(|o| o.connected)
+                && self.st.obs_remember_password
+                && !self.password.is_empty()
+            {
+                crate::config::save_secret(&self.password);
+            }
             self.recompute();
         }
         if let Some(rx) = &self.update_install
@@ -1128,6 +1165,7 @@ impl App {
             };
             let started = self.live.is_none() && live.is_some();
             self.live = live;
+            self.live_alert(ctx);
             if started {
                 // A stream started for a stream + record test is a test, not a real stream.
                 let testing = self
@@ -1385,6 +1423,13 @@ impl App {
 
     pub(super) fn start_test(&mut self, ctx: &egui::Context, system_only: bool) {
         self.test_counter += 1;
+        // Every retest is compared with the test before it (same game only),
+        // so the before/after shows whether or not "Check my changes" was used.
+        if self.prev_test.is_none()
+            && let Some(t) = self.test.clone()
+        {
+            self.prev_test = Some((t, self.analysis.smoothness.unwrap_or(self.analysis.score)));
+        }
         self.side_test = None;
         let profiles = crate::games::profiles();
         let mut game_processes: Vec<(String, Vec<String>)> = profiles
@@ -1819,7 +1864,6 @@ impl App {
                     "Ready. Start streaming in OBS whenever you like.".into()
                 }
             }
-            Screen::History => "What you changed and what it did. It all stays on this PC.".into(),
             Screen::Settings => "Change anything here at any time.".into(),
             Screen::Help => "Something not working? Click Report a problem.".into(),
         }

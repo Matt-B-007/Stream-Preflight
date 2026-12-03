@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.1.0-beta.13
+
+The UX pass: easier to connect, scores and fixes in plain words, word from Preflight while you're in the game, a simpler layout, and the payoff after a retest. Preflight is still read-only: it never changes OBS or your game.
+
+- **Connect OBS, step by step.** Get started › Connect OBS shows three steps, each with a simple drawing of OBS's own window and the thing to click outlined: Tools › WebSocket Server Settings, Enable WebSocket server, then Show Connect Info › Copy. There's a Paste button, and the password is checked a moment after you paste or type it, with no Connect button. Settings › OBS & PCs uses the same box.
+- **It says why it can't connect, in one line.** Checking, OBS isn't open (Preflight connects by itself when it opens), the WebSocket server is off, OBS needs its password, that password didn't work (with Paste again), or connected. "Isn't open" and "server off" are told apart by whether OBS is running.
+- **Scores in words.** Each dial has a word under it: Great (90+), Good (75+), Needs work (50+) or Rough. The dials are called "How smooth it ran" and "Your settings", and hovering says what good looks like. Score colours follow the same steps (green from 75, amber from 50), everywhere.
+- **Fixes in plain words.** Each fix's heading says what it gets you ("Stop the stutter viewers can see"), with the change itself under it. Each setting has a one-sentence explanation of what it is, and "You can set it back to … any time". Help has a new "Words explained" list.
+- **Show me where.** Each OBS setting has a "Show me where" drawing of OBS's Settings window, with the section and the setting outlined. (Drawn by Preflight, not screenshots.)
+- **A quick first test.** A new user's first test is the 1-minute one. "Notify me when it's done" and "Play a sound too" sit right on the Test page. When the bar fills, a desktop notification says "Test done · stop recording", so you know without leaving the game.
+- **Notifications work without a tray.** They're desktop notifications, sent when Preflight isn't the window in front, on any desktop. The optional sound is the desktop's own "complete" sound.
+- **Alerts while live.** When frames start dropping (0.5% or more) or it gets rough (2%), a notification says what's happening and what helps, at most every 5 minutes, never during a test stream. The tray icon's dot turns amber or red while it lasts. You can turn this off in Settings › Notifications & tray.
+- **Your setup is in the sidebar** (Alt+6). **History is one page**: the last stream at the top, then every test and change. **Settings has five sections**: General (with Appearance), OBS & PCs, Notifications & tray, Privacy, and Updates & about (with Advanced and uninstall).
+- **The payoff after a retest.** Every retest of the same game is compared with the one before, not only "Check my changes". Home shows "Your changes worked" with "How smooth it ran 64 → 82" (or says honestly that it ran less smoothly). Once you've made fixes, the Test page's Next step is "Check my changes".
+- **More at home on KDE.** Dialog and menu corners closer to Breeze, a thicker focus ring on text boxes, tighter menus, and tooltips that appear a little sooner.
+
 ## v0.1.0-beta.12
 
 A polish pass: fewer empty boxes, fewer words, each count said once, and real buttons instead of underlined links. Plus a few behaviour fixes.

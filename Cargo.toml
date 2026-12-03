@@ -1,6 +1,6 @@
 [package]
 name = "stream-preflight"
-version = "0.1.0-beta.12"
+version = "0.1.0-beta.13"
 license = "GPL-3.0-or-later"
 edition = "2024"
 description = "Stream Preflight: check your game, OBS and stream before you go live"
@@ -33,6 +33,7 @@ flate2 = "1"
 minisign-verify = "0.2"
 
 [target."cfg(unix)".dependencies]
+arboard = { version = "3.7", default-features = false, features = ["wayland-data-control"] }
 libc = "0.2"
 
 [target."cfg(target_os = \"linux\")".dependencies]

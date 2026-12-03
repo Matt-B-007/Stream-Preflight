@@ -26,6 +26,48 @@ pub(super) fn out_line(ui: &mut Ui, name: &str, value: &str, note: &str) {
     });
 }
 
+impl App {
+    /// While live, a notification when the stream gets worse (a few lost
+    /// frames, then rough), at most every 5 minutes, so you hear about it in
+    /// the game. Never while a test stream is being measured.
+    pub(super) fn live_alert(&mut self, ctx: &egui::Context) {
+        let Some(l) = &self.live else {
+            self.live_alert_level = 0;
+            return;
+        };
+        let level = crate::streamwatch::live_level(l);
+        let now = ctx.input(|i| i.time);
+        let quiet = now - self.live_alert_at < 300.0;
+        let testing = self
+            .test_handle
+            .as_ref()
+            .is_some_and(|h| h.phase() == Phase::Measuring);
+        if self.st.live_alerts && level > self.live_alert_level && !quiet && !testing {
+            let (title, body) = if l.dropped_pct >= l.enc_skipped_pct.unwrap_or(0.0) {
+                (
+                    "Your internet is dropping frames",
+                    format!(
+                        "{:.1}% so far. Viewers may see buffering. Pausing downloads helps.",
+                        l.dropped_pct
+                    ),
+                )
+            } else {
+                (
+                    "The encoder is falling behind",
+                    format!(
+                        "{:.1}% of frames skipped so far. Capping your game's frame rate helps.",
+                        l.enc_skipped_pct.unwrap_or(0.0)
+                    ),
+                )
+            };
+            self.notify_away(ctx, title, &body);
+            self.live_alert_at = now;
+            log::info!("Live alert: {title}");
+        }
+        self.live_alert_level = self.live_alert_level.max(level);
+    }
+}
+
 pub(super) fn alert_line(ui: &mut Ui, text: &str, col: Color32) {
     ui.add_space(6.0);
     egui::Frame::NONE

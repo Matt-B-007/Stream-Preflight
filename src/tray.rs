@@ -307,6 +307,57 @@ impl Tray {
 // ---------------------------------------------------------------------------
 // Linux: StatusNotifierItem
 
+/// A desktop notification (freedesktop D-Bus). Works with or without a tray.
+#[cfg(target_os = "linux")]
+pub fn desktop_notify(title: &str, body: &str) {
+    let (title, body) = (title.to_string(), body.to_string());
+    std::thread::spawn(move || {
+        let r = (|| -> zbus::Result<()> {
+            let conn = zbus::blocking::Connection::session()?;
+            let hints: std::collections::HashMap<&str, zbus::zvariant::Value> =
+                std::collections::HashMap::new();
+            conn.call_method(
+                Some("org.freedesktop.Notifications"),
+                "/org/freedesktop/Notifications",
+                Some("org.freedesktop.Notifications"),
+                "Notify",
+                &(
+                    "Stream Preflight",
+                    0u32,
+                    "",
+                    title.as_str(),
+                    body.as_str(),
+                    Vec::<&str>::new(),
+                    hints,
+                    8000i32,
+                ),
+            )?;
+            Ok(())
+        })();
+        if let Err(e) = r {
+            log::info!("Notification not shown: {e}");
+        }
+    });
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn desktop_notify(_: &str, _: &str) {}
+
+/// A short "done" sound from the desktop's sound theme, if one can be played.
+pub fn done_sound() {
+    #[cfg(target_os = "linux")]
+    {
+        let file = "/usr/share/sounds/freedesktop/stereo/complete.oga";
+        if std::path::Path::new(file).exists() {
+            crate::util::run_and_forget(std::process::Command::new("paplay").arg(file));
+        } else {
+            crate::util::run_and_forget(
+                std::process::Command::new("canberra-gtk-play").args(["-i", "complete"]),
+            );
+        }
+    }
+}
+
 #[cfg(target_os = "linux")]
 mod imp {
     use super::{TrayCmd, TrayView, icon_rgba};
@@ -420,34 +471,7 @@ mod imp {
             self.handle.update(move |t| t.view = v);
         }
         pub fn notify(&self, title: &str, body: &str) {
-            let (title, body) = (title.to_string(), body.to_string());
-            std::thread::spawn(move || {
-                let r = (|| -> zbus::Result<()> {
-                    let conn = zbus::blocking::Connection::session()?;
-                    let hints: std::collections::HashMap<&str, zbus::zvariant::Value> =
-                        std::collections::HashMap::new();
-                    conn.call_method(
-                        Some("org.freedesktop.Notifications"),
-                        "/org/freedesktop/Notifications",
-                        Some("org.freedesktop.Notifications"),
-                        "Notify",
-                        &(
-                            "Stream Preflight",
-                            0u32,
-                            "",
-                            title.as_str(),
-                            body.as_str(),
-                            Vec::<&str>::new(),
-                            hints,
-                            8000i32,
-                        ),
-                    )?;
-                    Ok(())
-                })();
-                if let Err(e) = r {
-                    log::info!("Notification not shown: {e}");
-                }
-            });
+            super::desktop_notify(title, body);
         }
     }
 

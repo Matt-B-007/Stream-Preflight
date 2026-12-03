@@ -300,11 +300,11 @@ impl App {
             matches!(&self.update_result, Some(Ok(u)) if u.newer && self.update_done.is_none());
 
         // Five places: Home, Test, Fixes, Live, History. Game and style live in the top bar.
-        let home_here = matches!(self.screen, Screen::Home | Screen::Results | Screen::Setup)
+        let home_here = matches!(self.screen, Screen::Home | Screen::Setup)
             || (on_pf && (self.step == 4 || self.step < 2));
         let test_here = on_pf && self.step == 2;
         let fix_here = on_pf && self.step == 3;
-        let hist_here = matches!(self.screen, Screen::PostFlight | Screen::History);
+        let hist_here = self.screen == Screen::PostFlight;
         let live_badge = if live {
             Badge::Dot(pal().bad)
         } else {
@@ -360,6 +360,14 @@ impl App {
                 3,
             ),
             (
+                Icon::Setup,
+                "Your setup",
+                sub("OBS and game settings"),
+                self.screen == Screen::Results,
+                Badge::None,
+                6,
+            ),
+            (
                 Icon::Live,
                 "Live",
                 sub(&live_sub),
@@ -387,6 +395,7 @@ impl App {
                     1 => go_to = Some(Screen::Home),
                     2 => step_to = Some(2),
                     3 => step_to = Some(3),
+                    6 => go_to = Some(Screen::Results),
                     4 => go_to = Some(Screen::InFlight),
                     _ => {
                         self.stream_sel = 0;
@@ -422,7 +431,7 @@ impl App {
                 .color(pal().muted),
         );
 
-        // Keyboard: Alt+1..5 = Home, Test, Fixes, Live, History.
+        // Keyboard: Alt+1..6 = Home, Test, Fixes, Live, History, Your setup.
         let keys = ctx.input_mut(|i| {
             let mut k = None;
             for (n, key) in [
@@ -431,6 +440,7 @@ impl App {
                 (3, egui::Key::Num3),
                 (4, egui::Key::Num4),
                 (5, egui::Key::Num5),
+                (6, egui::Key::Num6),
             ] {
                 if i.consume_key(egui::Modifiers::ALT, key) {
                     k = Some(n);
@@ -446,6 +456,7 @@ impl App {
             Some(3) => step_to = Some(3),
             Some(4) => go_to = Some(Screen::InFlight),
             Some(5) => go_to = Some(Screen::PostFlight),
+            Some(6) => go_to = Some(Screen::Results),
             _ => {}
         }
         if let Some(n) = step_to {
@@ -494,7 +505,10 @@ impl App {
                             .filter(|i| !self.st.kept_issues.contains(&i.id))
                             .collect();
                         let important = open.iter().filter(|i| !analysis::is_optional(i)).count();
-                        if open.is_empty() {
+                        if !self.fixed.is_empty() && self.compare.is_none() {
+                            // Fixes made since this test: measuring them is the next step.
+                            Some(("Check my changes".into(), NextAct::CheckChanges))
+                        } else if open.is_empty() {
                             Some(("Ready to go live".into(), NextAct::Step(4)))
                         } else if important == 0 {
                             Some(("See the optional fixes".into(), NextAct::Step(3)))
@@ -575,7 +589,7 @@ impl App {
                     Some((self.tray_word().into(), NextAct::ToTray))
                 }
             }
-            Screen::History | Screen::Help | Screen::Settings => {
+            Screen::Help | Screen::Settings => {
                 Some(("Back to Home".into(), NextAct::Screen(Screen::Home)))
             }
             _ => None,

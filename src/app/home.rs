@@ -266,6 +266,7 @@ impl App {
         // Lead with the answer once there's anything to say: a test, fixes from the scan, or earlier tests.
         if has_test || (self.obs_connected() && imp + opt > 0) || !self.st.game_memory.is_empty() {
             // Only one card is active: Get started while it's showing.
+            self.home_payoff(ui);
             self.home_verdict(ui, all_done || hidden);
             ui.add_space(12.0);
             self.home_panels(ui);
@@ -324,6 +325,75 @@ impl App {
         if let Some(a) = act {
             self.home_act(a);
         }
+    }
+
+    /// After a retest: what your changes did, before and after.
+    pub(super) fn home_payoff(&mut self, ui: &mut Ui) {
+        let Some(c) = &self.compare else {
+            return;
+        };
+        let (b, a) = (c.before_score, c.after_score);
+        let made = self.fixed.len();
+        let (col, bg, head) = if a > b {
+            (
+                theme::pal().success,
+                pal().success_bg,
+                "Your changes worked",
+            )
+        } else if a < b {
+            (
+                theme::pal().amber,
+                pal().warn_bg,
+                "It ran less smoothly this time",
+            )
+        } else {
+            (pal().text_soft, pal().inset, "About the same as before")
+        };
+        let sub = if a < b {
+            "Test shows what changed between the two tests.".to_string()
+        } else if made > 0 {
+            format!(
+                "{made} fix{} made since the last test.",
+                if made == 1 { "" } else { "es" }
+            )
+        } else {
+            "Compared with your last test.".to_string()
+        };
+        egui::Frame::NONE
+            .fill(bg)
+            .stroke(egui::Stroke::new(1.0, alpha(col, 110)))
+            .corner_radius(egui::CornerRadius::same(12))
+            .inner_margin(egui::Margin::symmetric(18, 12))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
+                        ui.label(RichText::new(head).strong().size(15.0).color(col));
+                        ui.label(RichText::new(sub).size(13.0).color(pal().text_soft));
+                    });
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(
+                            RichText::new("How smooth it ran")
+                                .size(12.0)
+                                .color(pal().text_soft),
+                        );
+                        ui.label(
+                            RichText::new(a.to_string())
+                                .monospace()
+                                .size(24.0)
+                                .color(col),
+                        );
+                        ui.label(RichText::new("→").size(16.0).color(col));
+                        ui.label(
+                            RichText::new(b.to_string())
+                                .monospace()
+                                .size(18.0)
+                                .color(pal().muted),
+                        );
+                    });
+                });
+            });
+        ui.add_space(10.0);
     }
 
     pub(super) fn home_verdict(&mut self, ui: &mut Ui, active: bool) {
@@ -424,10 +494,22 @@ impl App {
                     });
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    theme::dial(ui, setup, "SETUP", pal().accent);
+                    if setup.is_some() {
+                        theme::dial(
+                            ui,
+                            setup,
+                            "Your settings",
+                            setup.map(theme::score_color).unwrap_or(pal().accent),
+                        );
+                    }
                     // Smoothness is measured: no empty dial before a test.
                     if smooth.is_some() {
-                        theme::dial(ui, smooth, "SMOOTHNESS", theme::pal().success);
+                        theme::dial(
+                            ui,
+                            smooth,
+                            "How smooth it ran",
+                            smooth.map(theme::score_color).unwrap_or(pal().accent),
+                        );
                     }
                 });
             });

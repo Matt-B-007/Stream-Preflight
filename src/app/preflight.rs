@@ -261,10 +261,10 @@ impl App {
                     ui.separator();
                     self.ui_score_why(ui);
                 });
-                theme::dial(ui, self.analysis.setup_shown(), "Setup", pal().accent);
+                theme::dial(ui, self.analysis.setup_shown(), "Your settings", self.analysis.setup_shown().map(theme::score_color).unwrap_or(pal().accent));
                 // Smoothness is measured: no empty dial before there's a test.
                 if let Some(sm) = self.analysis.smoothness {
-                    theme::dial(ui, Some(sm), "Smoothness", theme::score_color(sm));
+                    theme::dial(ui, Some(sm), "How smooth it ran", theme::score_color(sm));
                 }
             });
         });

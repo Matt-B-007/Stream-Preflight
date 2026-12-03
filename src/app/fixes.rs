@@ -459,7 +459,11 @@ impl App {
             }
             ui.label(theme::caps(&where_line, 12.0, theme::pal().success));
             // The instruction as a sentence: "Set Recording Format to Hybrid MP4".
+            // What it gets you comes first; the setting is in the rows under it.
             let heading = match &main {
+                _ if analysis::goal_of(&issue.id).is_some() => {
+                    analysis::goal_of(&issue.id).unwrap_or_default().to_string()
+                }
                 Some(o) if o.name.split_whitespace().count() <= 3 && o.changes.len() == 1 => {
                     format!("Set {} to {}", o.changes[0].setting, o.changes[0].to)
                 }
@@ -473,6 +477,12 @@ impl App {
                     .family(theme::title_family())
                     .strong(),
             );
+            // Under the plain heading: the change itself, in OBS's or the game's words.
+            if analysis::goal_of(&issue.id).is_some()
+                && let Some(o) = &main
+            {
+                ui.label(RichText::new(&o.name).size(15.0).color(pal().text));
+            }
             if let Some(text) = detected {
                 egui::Frame::NONE
                     .fill(pal().success_bg)
@@ -518,6 +528,27 @@ impl App {
                 ui.add_space(4.0);
                 if o.changes.is_empty() {
                     ui.label(RichText::new(&o.menu).size(12.0).color(pal().muted));
+                    // No exact setting to show: still explain it, and show where it is.
+                    let last = o.menu.rsplit('›').next().unwrap_or("").trim().to_string();
+                    if let Some((term, meaning)) =
+                        super::connect::explain(&last).or_else(|| super::connect::explain(&o.name))
+                    {
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(format!("{term}: {meaning}"))
+                                    .size(12.5)
+                                    .color(pal().text_soft),
+                            )
+                            .wrap(),
+                        );
+                    }
+                    if o.menu.starts_with("OBS") {
+                        egui::CollapsingHeader::new("Show me where")
+                            .id_salt(format!("where-{}", o.menu))
+                            .show(ui, |ui| {
+                                super::connect::show_me_where(ui, &o.menu, &last, None);
+                            });
+                    }
                 }
                 for c in &o.changes {
                     change_row(ui, c);
@@ -650,9 +681,9 @@ impl App {
                     ui.label(RichText::new("Fixing it:").color(pal().muted));
                     ui.label(RichText::new(analysis::impact_of(&issue.id)).color(pal().success));
                     let which = if issue.measured && self.test.is_some() {
-                        "Smoothness"
+                        "How smooth it ran"
                     } else {
-                        "Setup"
+                        "Your settings"
                     };
                     ui.label(
                         RichText::new(format!(

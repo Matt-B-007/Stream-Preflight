@@ -477,6 +477,7 @@ pub(super) enum Icon {
     Fix,
     Live,
     History,
+    Setup,
 }
 
 #[derive(Clone, Copy)]
@@ -540,6 +541,13 @@ pub(super) fn paint_icon(p: &egui::Painter, c: egui::Pos2, icon: Icon, col: Colo
         Icon::History => {
             p.add(arc(0.0, 0.0, 8.5, 0.0, 360.0));
             p.add(line(vec![pt(0.0, -4.5), pt(0.0, 0.0), pt(3.0, 2.0)]));
+        }
+        Icon::Setup => {
+            // Three sliders.
+            for (y, k) in [(-5.0, -3.0), (0.0, 3.0), (5.0, -1.0)] {
+                p.add(line(vec![pt(-8.0, y), pt(8.0, y)]));
+                p.circle_filled(pt(k, y), 2.3, col);
+            }
         }
     }
 }

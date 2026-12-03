@@ -94,6 +94,10 @@ pub struct Settings {
     pub advanced_view: bool,
     pub text_scale: f32,
     pub notify_test_done: bool,
+    /// A short sound with "test done" and live alerts.
+    pub notify_sound: bool,
+    /// While live: a notification when frames start dropping or skipping.
+    pub live_alerts: bool,
     pub remind_delete_recording: bool,
     pub updates_auto: bool,
     pub updates_beta: bool,
@@ -220,6 +224,8 @@ impl Default for Settings {
             advanced_view: false,
             text_scale: 1.0,
             notify_test_done: true,
+            notify_sound: false,
+            live_alerts: true,
             remind_delete_recording: true,
             updates_auto: true,
             updates_beta: false,

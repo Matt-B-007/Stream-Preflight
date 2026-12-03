@@ -234,6 +234,27 @@ pub(super) fn change_row(ui: &mut Ui, c: &analysis::Change) {
             );
             theme::readout(ui, "Change to", &c.to, true);
         });
+        // What the setting means, in a sentence.
+        if let Some((term, meaning)) = super::connect::explain(&c.setting) {
+            ui.add(
+                egui::Label::new(
+                    RichText::new(format!("{term}: {meaning}"))
+                        .size(12.5)
+                        .color(pal().text_soft),
+                )
+                .wrap(),
+            );
+        }
+        if let Some(n) = &c.now {
+            theme::small(ui, format!("You can set it back to {n} any time."));
+        }
+        if c.menu.starts_with("OBS") {
+            egui::CollapsingHeader::new("Show me where")
+                .id_salt(format!("where-{}-{}", c.setting, c.menu))
+                .show(ui, |ui| {
+                    super::connect::show_me_where(ui, &c.menu, &c.setting, c.now.as_deref());
+                });
+        }
     });
 }
 
@@ -313,7 +334,7 @@ impl App {
             };
             ui.label(
                 RichText::new(format!(
-                    "Checked after your changes: Smoothness {} to {} · GPU maxed out {:.0}% to {:.0}% of the test · skipped frames {:.2}% to {:.2}%",
+                    "Checked after your changes: how smooth it ran {} to {} · GPU maxed out {:.0}% to {:.0}% of the test · skipped frames {:.2}% to {:.2}%",
                     c.before_score,
                     c.after_score,
                     maxed_pct(&c.before),

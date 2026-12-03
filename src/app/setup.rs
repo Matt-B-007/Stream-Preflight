@@ -44,48 +44,7 @@ impl App {
             ui.label(theme::caps("Get started", 12.0, pal().accent));
             match self.setup_page {
                 SetupPage::ConnectObs => {
-                    ui.label(
-                        RichText::new("Connect OBS")
-                            .size(22.0)
-                            .family(theme::title_family())
-                            .strong(),
-                    );
-                    ui.label(RichText::new("Preflight reads OBS through its WebSocket server. It's built into OBS; it just needs turning on.").color(pal().text_soft));
-                    ui.label("1. In OBS, open Tools › WebSocket Server Settings");
-                    ui.label("2. Tick Enable WebSocket server");
-                    ui.label("3. Click Show Connect Info, copy the password, and paste it here");
-                    ui.horizontal(|ui| {
-                        let r = ui.add(
-                            egui::TextEdit::singleline(&mut self.password)
-                                .password(true)
-                                .desired_width(300.0)
-                                .hint_text("OBS WebSocket password"),
-                        );
-                        let busy = self.conn_rx.is_some();
-                        if ((r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))
-                            || outlined(ui, if busy { "Connecting…" } else { "Connect" }).clicked())
-                            && !busy
-                        {
-                            self.connect_obs(ctx);
-                        }
-                        if let Some(o) = self.obs.as_ref().filter(|o| o.connected) {
-                            ui.label(
-                                RichText::new(format!("Connected · OBS {}", o.obs_version))
-                                    .color(theme::pal().success),
-                            );
-                        }
-                    });
-                    // On its own line so a long message wraps instead of widening the page.
-                    if let (false, Some(e)) = (
-                        self.obs.as_ref().map(|o| o.connected).unwrap_or(false),
-                        &self.obs_error,
-                    ) {
-                        ui.add(egui::Label::new(RichText::new(e).color(pal().warn)).wrap());
-                    }
-                    ui.checkbox(
-                        &mut self.st.obs_remember_password,
-                        "Remember the password on this PC (stored encrypted)",
-                    );
+                    self.ui_connect_guide(ui, ctx);
                     egui::CollapsingHeader::new("OBS runs on another PC (two-PC setup)").id_salt("setup-remote").show(ui, |ui| {
                         theme::small(ui, "Type that PC's address, and Preflight reads OBS there. You can pair the two PCs later in Settings.");
                         ui.horizontal(|ui| {

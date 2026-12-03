@@ -198,6 +198,55 @@ pub fn impact_of(id: &str) -> &'static str {
     }
 }
 
+/// What a fix gets you, as the fix's heading, in plain words. The OBS or
+/// game setting comes second, under it.
+pub fn goal_of(id: &str) -> Option<&'static str> {
+    Some(match id {
+        "gpu_maxed" | "gpu_maybe" | "gpu_near" => "Leave your GPU room for the stream",
+        "fps_uncapped" => "Cap your frame rate so the stream stays smooth",
+        "encoder" | "cpu_encodes" => "Encode on your GPU, not the CPU",
+        "encoder_lag" => "Stop the stutter viewers can see",
+        "enc_load" | "encode_budget" => "Take some load off the encoder",
+        "enc_quality" | "preset" => "Get a cleaner picture from the same bitrate",
+        "rate_control" => "Give viewers a steadier stream",
+        "keyframes" => "Help new viewers start watching faster",
+        "downscale" => "Make text and the HUD sharper",
+        "resolution_bitrate" => "Match the picture size to your bitrate",
+        "bitrate_network" | "net_unsteady" => "Stop buffering for viewers",
+        "bitrate_platform" => "Use a bitrate the platform accepts",
+        "bitrate_effects" => "Keep busy scenes from turning blocky",
+        "multistream" => "Lighten the load of streaming to several places",
+        "no_game_audio" => "Let viewers hear the game",
+        "double_desktop_audio" => "Stop the game sound playing twice",
+        "audio_balance" => "Make your voice easy to hear over the game",
+        "mic_quiet" => "Make your mic louder",
+        "audio_bitrate" => "Make your sound clearer",
+        "sample_rate" => "Match your audio sample rate",
+        "display_capture" => "Keep notifications and Discord off stream",
+        "capture_fps" => "Capture at the frame rate you stream",
+        "capture_res" => "Capture at the size you stream",
+        "capture_hdr" => "Fix washed-out colours from HDR",
+        "capture_range" => "Fix grey or crushed blacks",
+        "capture_judder" | "capture_mjpeg" => "Get a smoother picture from your capture card",
+        "rec_format" => "Make recordings survive a crash",
+        "rec_encoder" | "replay_buffer" | "multitrack" | "rec_native" => {
+            "Lighten the load of recording"
+        }
+        "recording_mismatch" => "Test the way you really stream",
+        "disk_space" => "Make room so recording doesn't stop",
+        "slow_disk" => "Stop recording frames being dropped",
+        "cpu_high" => "Give the game and stream more CPU",
+        "heat" => "Stop slowdowns from heat",
+        "hogs" => "Close what's competing with your stream",
+        "ndi_cost" => "Cut what NDI costs your PC",
+        "obs_old" => "Update OBS",
+        "dof" | "fog" | "ssr" | "cyberpunk2077" | "cities_skylines_2" => {
+            "Free up your GPU with one game setting"
+        }
+        _ => return None,
+    })
+}
+
 /// Readiness points an issue costs.
 pub fn points_of(p: Priority) -> i32 {
     match p {

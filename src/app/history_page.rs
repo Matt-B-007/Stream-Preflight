@@ -7,16 +7,16 @@ impl App {
     // -----------------------------------------------------------------------
     // History
 
-    pub(super) fn ui_history(&mut self, ui: &mut Ui) {
-        ui.label(theme::caps(
-            "History · after you stream",
-            12.0,
-            pal().accent,
-        ));
-        theme::title(ui, "All tests and changes");
-        theme::subtitle(ui, "What you changed, and what it did.");
+    fn ui_history_timeline(&mut self, ui: &mut Ui) {
+        ui.add_space(14.0);
+        ui.label(
+            RichText::new("All tests and changes")
+                .size(18.0)
+                .family(theme::title_family())
+                .strong(),
+        );
+        theme::muted(ui, "What you changed, and what it did.");
         ui.add_space(6.0);
-        self.history_switch(ui);
         // Timeline: tests, changes and streams, newest first.
         enum Ev {
             Test(history::Entry, Option<u8>),
@@ -88,7 +88,9 @@ impl App {
                             })
                             .unwrap_or_default();
                         let scores = match (t.smooth, t.setup) {
-                            (Some(sm), Some(se)) => format!("Smoothness {sm} · Setup {se}"),
+                            (Some(sm), Some(se)) => {
+                                format!("How smooth it ran {sm} · Your settings {se}")
+                            }
                             _ => format!("score {}{delta}", t.score),
                         };
                         ui.label(
@@ -237,63 +239,22 @@ impl App {
     // -----------------------------------------------------------------------
     // Post-flight
 
-    /// Last stream | All history: the two views behind History in the sidebar.
-    pub(super) fn history_switch(&mut self, ui: &mut Ui) {
-        let mut pick: Option<Screen> = None;
-        egui::Frame::NONE
-            .fill(pal().card)
-            .stroke(egui::Stroke::new(1.0, pal().border))
-            .corner_radius(egui::CornerRadius::same(12))
-            .inner_margin(egui::Margin::same(4))
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    for (t, sc) in [
-                        ("Last stream", Screen::PostFlight),
-                        ("All tests and changes", Screen::History),
-                    ] {
-                        let on = self.screen == sc;
-                        let b = egui::Button::new(RichText::new(t).color(if on {
-                            pal().text
-                        } else {
-                            pal().text_soft
-                        }))
-                        .fill(if on {
-                            alpha(pal().accent, 40)
-                        } else {
-                            Color32::TRANSPARENT
-                        })
-                        .stroke(if on {
-                            egui::Stroke::new(1.0, alpha(pal().accent, 120))
-                        } else {
-                            egui::Stroke::NONE
-                        })
-                        .corner_radius(egui::CornerRadius::same(9));
-                        if ui.add(b).clicked() && !on {
-                            pick = Some(sc);
-                        }
-                    }
-                });
-            });
-        ui.add_space(8.0);
-        if let Some(sc) = pick {
-            self.stream_sel = 0;
-            self.go(sc);
-        }
+    /// History is one page: the last stream at the top, then every test,
+    /// change and stream below it.
+    pub(super) fn ui_postflight(&mut self, ui: &mut Ui) {
+        self.ui_last_stream(ui);
+        self.ui_history_timeline(ui);
     }
 
-    pub(super) fn ui_postflight(&mut self, ui: &mut Ui) {
+    fn ui_last_stream(&mut self, ui: &mut Ui) {
         ui.label(theme::caps(
             "History · after you stream",
             12.0,
             pal().accent,
         ));
-        theme::title(ui, "Last stream");
-        theme::subtitle(
-            ui,
-            "How your stream actually went, and what to change next time.",
-        );
+        theme::title(ui, "History");
+        theme::subtitle(ui, "How your last stream went, then every test and change.");
         ui.add_space(6.0);
-        self.history_switch(ui);
         if let Some(l) = self.live.clone() {
             theme::card(ui, |ui| {
                 ui.label(

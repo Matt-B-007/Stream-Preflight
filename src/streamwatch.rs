@@ -114,6 +114,19 @@ pub fn rec_rate(a: (f32, u64), b: (f32, u64)) -> Option<f32> {
     (dt >= 4.0 && b.1 > a.1).then(|| (b.1 - a.1) as f32 * 8.0 / 1000.0 / dt)
 }
 
+/// How the stream is going, for alerts and the tray: 0 smooth, 1 a few
+/// lost frames (0.5% or more), 2 rough (2% or more), dropped or skipped.
+pub fn live_level(l: &LiveStatus) -> u8 {
+    let worst = l.dropped_pct.max(l.enc_skipped_pct.unwrap_or(0.0));
+    if worst >= 2.0 {
+        2
+    } else if worst >= 0.5 {
+        1
+    } else {
+        0
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct LiveStatus {
     pub elapsed: f32,

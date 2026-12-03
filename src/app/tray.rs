@@ -80,10 +80,23 @@ impl App {
             .map(|h| h.phase() == Phase::Measuring)
             .unwrap_or(false);
         let obs_on = self.obs.as_ref().map(|o| o.connected).unwrap_or(false);
+        let live_level = self
+            .live
+            .as_ref()
+            .map(crate::streamwatch::live_level)
+            .unwrap_or(0);
         let (state, status) = if let Some(l) = &self.live {
             (
                 crate::tray::TrayState::Live,
-                format!("Live · {}", crate::streamwatch::fmt_t(l.elapsed)),
+                format!(
+                    "Live · {}{}",
+                    crate::streamwatch::fmt_t(l.elapsed),
+                    match live_level {
+                        2 => " · rough: viewers see stutter",
+                        1 => " · a few lost frames",
+                        _ => " · smooth",
+                    }
+                ),
             )
         } else if measuring {
             (
@@ -112,11 +125,13 @@ impl App {
             )
         };
         // Red dot: something is wrong. Amber dot: something needs you.
-        let problem = self.flag_question || self.fail_banner.is_some();
-        let attention = (self.st.bandwidth_test_pending
-            && !measuring
-            && self.live.is_none()
-            && self.test_handle.is_none())
+        // While live, the dot shows how the stream is going.
+        let problem = self.flag_question || self.fail_banner.is_some() || live_level == 2;
+        let attention = live_level == 1
+            || (self.st.bandwidth_test_pending
+                && !measuring
+                && self.live.is_none()
+                && self.test_handle.is_none())
             || (self.hidden && self.stream_notice.is_some());
         let status = if self.flag_question {
             "Needs you: is this a real stream?".to_string()
@@ -143,15 +158,18 @@ impl App {
     }
 
     /// A desktop notification, only when the window isn't in front.
+    /// A desktop notification when Preflight isn't the window you're looking
+    /// at (with or without a tray), plus the sound if it's turned on.
     pub(super) fn notify_away(&self, ctx: &egui::Context, title: &str, body: &str) {
         if !self.st.tray_notifications {
             return;
         }
         let focused = ctx.input(|i| i.viewport().focused).unwrap_or(true);
-        if (self.hidden || !focused)
-            && let Some(t) = &self.tray
-        {
-            t.notify(title, body);
+        if self.hidden || !focused {
+            crate::tray::desktop_notify(title, body);
+            if self.st.notify_sound {
+                crate::tray::done_sound();
+            }
         }
     }
 
