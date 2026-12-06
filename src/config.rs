@@ -2,6 +2,19 @@
 //! User settings. Stored as JSON with a format version so later updates
 //! can migrate them without losing anything.
 
+#[cfg(windows)]
+pub use crate::theme::ThemeChoice;
+
+/// Dark, light, or follow the desktop (the default).
+#[cfg(not(windows))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, Default)]
+pub enum ThemeChoice {
+    #[default]
+    System,
+    Dark,
+    Light,
+}
+
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -109,7 +122,7 @@ pub struct Settings {
     /// A new install: show the tour once setup is done.
     pub tour_pending: bool,
     /// Settings › Appearance.
-    pub theme: crate::theme::ThemeChoice,
+    pub theme: ThemeChoice,
     pub backdrop_grid: bool,
     pub reduce_motion: bool,
     /// Updates: if this PC's DNS can't find GitHub, ask Cloudflare or Google.
@@ -144,6 +157,8 @@ pub struct Settings {
     pub style_by_game: std::collections::BTreeMap<String, Style>,
     /// The last kind of test picked: "full", "stream_record" or "quick".
     pub last_test: String,
+    /// Start the next test with the same choice ("Remember my choice").
+    pub remember_test: bool,
     /// Where the user streams ("Twitch", "YouTube", "Kick"); empty = just `platform`.
     pub platforms: Vec<String>,
     /// How they reach several platforms: "plugin" (one OBS output each) or "service" (a restream service).
@@ -233,7 +248,7 @@ impl Default for Settings {
             pending_recordings: Vec::new(),
             undo_trash: Vec::new(),
             tour_pending: false,
-            theme: crate::theme::ThemeChoice::System,
+            theme: ThemeChoice::System,
             backdrop_grid: true,
             reduce_motion: false,
             dns_fallback: true,
@@ -254,6 +269,7 @@ impl Default for Settings {
             auto_games: Vec::new(),
             style_by_game: Default::default(),
             last_test: "full".into(),
+            remember_test: true,
             platforms: Vec::new(),
             multistream_how: String::new(),
             measure_next_stream: false,

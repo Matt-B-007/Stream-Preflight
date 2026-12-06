@@ -1,6 +1,6 @@
 [package]
 name = "stream-preflight"
-version = "0.1.0-beta.13"
+version = "0.1.0-beta.15"
 license = "GPL-3.0-or-later"
 edition = "2024"
 description = "Stream Preflight: check your game, OBS and stream before you go live"
@@ -16,7 +16,6 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 base64 = "0.23.1"
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 directories = "6.0.0"
-eframe = { version = "0.37.0", default-features = false, features = ["glow", "wayland", "x11", "accesskit", "clipboard"] }
 fastrand = "2.5.0"
 log = "0.4.35"
 nvml-wrapper = "0.13.0"
@@ -27,22 +26,30 @@ sha2 = "0.11.1"
 sysinfo = "0.40.3"
 tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
 ureq = { version = "3.5.2", default-features = false, features = ["rustls"] }
-raw-window-handle = "0.6"
 getrandom = "0.3"
 flate2 = "1"
 minisign-verify = "0.2"
 
 [target."cfg(unix)".dependencies]
-arboard = { version = "3.7", default-features = false, features = ["wayland-data-control"] }
 libc = "0.2"
 
 [target."cfg(target_os = \"linux\")".dependencies]
+# The window: QML and Kirigami on Qt 6, with the logic in Rust (CXX-Qt).
+cxx = "1"
+cxx-qt = "0.10"
+cxx-qt-lib = { version = "0.10", features = ["qt_gui", "qt_qml", "qt_quickcontrols"] }
 ksni = { version = "0.3.7", default-features = false, features = ["async-io", "blocking"] }
 zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
 
 [target."cfg(windows)".dependencies]
+eframe = { version = "0.37.0", default-features = false, features = ["glow", "wayland", "x11", "accesskit", "clipboard"] }
+raw-window-handle = "0.6"
 windows = { version = "0.62.2", features = ["Win32_Graphics_Dxgi", "Win32_Foundation", "Win32_System_Performance", "Win32_Security_Cryptography", "Win32_System_Memory", "Win32_Graphics_Gdi", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_System_LibraryLoader"] }
 winreg = "0.56.0"
+
+[build-dependencies]
+# Builds the Linux window's QML module and its Qt glue (used only for Linux).
+cxx-qt-build = "0.10"
 
 [profile.release]
 opt-level = "s"

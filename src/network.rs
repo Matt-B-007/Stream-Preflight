@@ -260,9 +260,10 @@ pub fn limits(p: crate::config::Platform) -> PlatformLimits {
             max_kbps_1080p60: 6000,
             note: "Twitch's standard limit for H.264 is about 6000 kbps. Higher bitrates only apply with Enhanced Broadcasting.",
         },
+        // YouTube's live encoder page, checked December 2026.
         YouTube => PlatformLimits {
-            max_kbps_1080p60: 12000,
-            note: "YouTube accepts higher bitrates; around 9000–12000 kbps suits 1080p60.",
+            max_kbps_1080p60: 17000,
+            note: "YouTube recommends about 17000 kbps for 1080p60 with H.264, or 12000 with AV1 or HEVC.",
         },
         Kick => PlatformLimits {
             max_kbps_1080p60: 8000,

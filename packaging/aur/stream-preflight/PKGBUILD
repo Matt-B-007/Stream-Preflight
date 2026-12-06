@@ -1,0 +1,58 @@
+# Maintainer: Matt-B-007 <https://github.com/Matt-B-007>
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Built from the tagged source with the locked dependencies.
+# scripts/aur-update.sh fills in pkgver, _tag and the checksum.
+
+pkgname=stream-preflight
+_tag=v0.1.0-beta.15
+pkgver=0.1.0beta15
+pkgrel=1
+pkgdesc="Checks your game, OBS and PC before you stream, and explains what to fix"
+arch=('x86_64')
+url="https://github.com/Matt-B-007/Stream-Preflight"
+license=('GPL-3.0-or-later')
+depends=('glibc' 'gcc-libs' 'qt6-base' 'qt6-declarative' 'kirigami' 'hicolor-icon-theme')
+optdepends=('qqc2-desktop-style: the KDE look for buttons, boxes and menus'
+            'ffmpeg: the viewer preview after a test'
+            'libpulse: see which programs play sound during a test (pactl)'
+            'nvidia-utils: GPU and encoder readings on NVIDIA cards')
+makedepends=('cargo')
+conflicts=('stream-preflight-bin')
+options=('!lto')
+source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/${_tag}.tar.gz")
+sha256sums=('SKIP')
+
+_srcdir() {
+    printf '%s/Stream-Preflight-%s' "$srcdir" "${_tag#v}"
+}
+
+prepare() {
+    cd "$(_srcdir)" || return 1
+    export RUSTUP_TOOLCHAIN=stable
+    cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+    cd "$(_srcdir)" || return 1
+    export RUSTUP_TOOLCHAIN=stable
+    export CARGO_TARGET_DIR=target
+    cargo build --frozen --release
+}
+
+check() {
+    cd "$(_srcdir)" || return 1
+    export RUSTUP_TOOLCHAIN=stable
+    cargo test --frozen --release
+}
+
+package() {
+    cd "$(_srcdir)" || return 1
+    install -Dm755 target/release/stream-preflight "$pkgdir/usr/bin/stream-preflight"
+    install -Dm644 packaging/linux/stream-preflight.desktop "$pkgdir/usr/share/applications/stream-preflight.desktop"
+    install -Dm644 assets/icon/icon.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/stream-preflight.svg"
+    for s in 16 24 32 48 64 128 256 512; do
+        install -Dm644 "assets/icon/icon-$s.png" "$pkgdir/usr/share/icons/hicolor/${s}x${s}/apps/stream-preflight.png"
+    done
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

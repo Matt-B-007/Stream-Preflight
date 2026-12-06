@@ -1,5 +1,10 @@
 # Runs on every push. The checks themselves are all in scripts/check.sh, so
 # running that script locally gives the same result as this workflow.
+#
+# It runs in an Arch Linux container: the window needs Qt 6 and Kirigami,
+# which come from Arch's own packages, the same ones the AUR package uses.
+# Arch is a rolling release, so these are always Arch's current versions,
+# like a user's system after an update. The check tools are pinned below.
 name: CI
 
 on:
@@ -8,11 +13,18 @@ on:
 
 jobs:
   check:
-    name: Checks (scripts/check.sh)
+    name: Checks (scripts/check.sh, Arch Linux)
     runs-on: ubuntu-24.04
+    container: archlinux:base-devel
     steps:
+      - name: Install Arch packages (git, rustup, Qt 6, Kirigami, Python)
+        run: pacman -Syu --noconfirm --needed git rustup qt6-declarative kirigami python
+
       - name: Get the code
         uses: actions/checkout@v6
+
+      - name: Let git work in the container's checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - name: Install the pinned Rust (rust-toolchain.toml, with rustfmt and clippy)
         run: rustup toolchain install
@@ -22,7 +34,7 @@ jobs:
 
       - name: Install pinned check tools (shellcheck 0.11.0, PyYAML 6.0.3)
         run: |
-          python3 -m venv "$RUNNER_TEMP/tools"
+          python -m venv "$RUNNER_TEMP/tools"
           "$RUNNER_TEMP/tools/bin/pip" install --quiet shellcheck-py==0.11.0.1 pyyaml==6.0.3
           echo "$RUNNER_TEMP/tools/bin" >> "$GITHUB_PATH"
 
@@ -31,5 +43,5 @@ jobs:
         with:
           tool: cargo-deny@0.22.2
 
-      - name: Run all checks (fmt, clippy, build, tests, self-test, licences, shell scripts, YAML)
+      - name: Run all checks (fmt, clippy, build, tests, self-test, window check, licences, shell scripts, YAML)
         run: sh scripts/check.sh

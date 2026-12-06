@@ -102,7 +102,7 @@ pub fn hold(l: std::os::unix::net::UnixListener) {
 }
 
 /// Starts answering "come forward" requests (called once the window exists).
-pub fn serve(ctx: eframe::egui::Context) {
+pub fn serve(ctx: crate::waker::Waker) {
     #[cfg(unix)]
     {
         use std::io::{BufRead, BufReader};
@@ -140,7 +140,7 @@ mod tests {
             panic!("the first launch should be first")
         };
         super::hold(l);
-        super::serve(eframe::egui::Context::default());
+        super::serve(crate::waker::Waker::default());
         assert!(super::window_running());
         assert!(
             matches!(super::claim(), super::Claim::Existing),

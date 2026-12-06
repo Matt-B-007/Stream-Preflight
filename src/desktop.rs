@@ -174,6 +174,10 @@ pub fn ensure() -> bool {
     if es.starts_with("/tmp/") || es.contains("/target/debug/") {
         return false;
     }
+    // A package (AUR) installs its own menu entry and icons in /usr/share.
+    if crate::update::managed_install().is_some() {
+        return false;
+    }
     // An installed copy owns the menu entry; a downloaded copy run from
     // somewhere else doesn't take it over.
     if let Some(t) = crate::install::target()

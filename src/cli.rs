@@ -11,7 +11,9 @@
 //!                             remove the program, menu entry and login entry
 //!                             (settings, history and logs stay unless --delete-settings;
 //!                             asks first unless --yes)
-//!   --install                 put the program in place and add the menu entry (used by install.sh)
+//!   --install                 put the program in place and add the menu entry (Windows)
+//!
+//! On Linux, --update, --rollback and --install say to use the AUR instead.
 //!   --tray                    run in the tray only (see traymode.rs)
 //!
 //! Returns Some(exit code) when a flag was handled, None to open the window.
@@ -41,6 +43,27 @@ const KNOWN: [&str; 15] = [
     "--tray",
 ];
 
+/// Where Linux installs and updates come from.
+pub const AUR_LINE: &str =
+    "install and update Stream Preflight from the AUR (for example: paru -S stream-preflight-bin).";
+
+#[cfg(not(windows))]
+pub const HELP: &str = "Usage: stream-preflight [OPTION]
+
+With no option, opens the Stream Preflight window.
+
+  --help                 Show this list
+  --version              Print the version
+  --self-test [--quick]  Check that the program and its files are in order
+  --report               Save a bug report and print where it is
+  --uninstall            Remove a copy installed by the old one-line installer; asks first
+      --delete-settings  ...and remove settings, history and logs too
+      --yes              ...without asking
+  --tray                 Start in the tray, without a window
+
+Updates come from the AUR: your AUR helper installs them.";
+
+#[cfg(windows)]
 pub const HELP: &str = "Usage: stream-preflight [OPTION]
 
 With no option, opens the Stream Preflight window.
@@ -87,6 +110,15 @@ pub fn handle(args: &[String]) -> Option<i32> {
     if has(args, "--report") {
         return Some(report());
     }
+    // On Linux, Preflight comes from the AUR, and your AUR helper updates it.
+    if !cfg!(windows) {
+        for f in ["--update", "--rollback", "--install"] {
+            if has(args, f) {
+                eprintln!("{f} isn't used on Linux any more: {AUR_LINE}");
+                return Some(1);
+            }
+        }
+    }
     if has(args, "--update") {
         return Some(update());
     }
@@ -95,6 +127,13 @@ pub fn handle(args: &[String]) -> Option<i32> {
     }
     // Windows "Installed apps › Uninstall" passes --uninstall too; there it opens the window's dialog.
     if has(args, "--uninstall") && !cfg!(windows) {
+        // A package's files belong to the package manager.
+        if crate::update::managed_install().is_some() {
+            eprintln!(
+                "Stream Preflight was installed by your package manager, so remove it there (for example: sudo pacman -R stream-preflight-bin). Your settings and history in your home folder stay."
+            );
+            return Some(1);
+        }
         return Some(uninstall(
             has(args, "--delete-settings"),
             has(args, "--yes"),
@@ -145,25 +184,24 @@ pub fn self_test_quick(header: bool) -> i32 {
     );
     // Window icon and tray pictures.
     ok &= line(
-        eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon/icon-256.png")).is_ok(),
+        image::load_from_memory(include_bytes!("../assets/icon/icon-256.png")).is_ok(),
         "App icon",
         "",
     );
     // Fonts are built in, so text looks the same on every PC.
     ok &= line(
         [
-            crate::theme::INTER,
-            crate::theme::JETBRAINS_MONO,
-            crate::theme::SPACE_GROTESK,
-            crate::theme::LUCIDE,
+            crate::palette::INTER,
+            crate::palette::JETBRAINS_MONO,
+            crate::palette::SPACE_GROTESK,
         ]
         .iter()
         .all(|f| f.len() > 1000 && (f.starts_with(&[0, 1, 0, 0]) || f.starts_with(b"OTTO"))),
         "Built-in fonts",
-        "Inter, JetBrains Mono, Space Grotesk, Lucide",
+        "Inter, JetBrains Mono, Space Grotesk",
     );
     // Every text colour readable (4.5:1) on every surface, dark and light.
-    let contrast = crate::theme::contrast_problems();
+    let contrast = crate::palette::contrast_problems();
     ok &= line(
         contrast.is_empty(),
         "Colour contrast",
@@ -261,11 +299,30 @@ fn gather() -> Gathered {
     (hw, games, obs, err)
 }
 
+/// The newest test the app saved (one file per game), for --report.
+fn newest_saved_test() -> Option<crate::livetest::TestResult> {
+    let newest = std::fs::read_dir(&util::dirs().tests)
+        .ok()?
+        .flatten()
+        .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
+        .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
+        .max_by_key(|(t, _)| *t)?;
+    serde_json::from_str(&std::fs::read_to_string(newest.1).ok()?).ok()
+}
+
 fn report() -> i32 {
     let st = crate::config::Settings::load();
+    let test = newest_saved_test();
     let (hw, games, obs, obs_err) = gather();
-    let analysis =
-        crate::analysis::analyze(&st, Some(&hw), &games, obs.as_ref(), None, None, false);
+    let analysis = crate::analysis::analyze(
+        &st,
+        Some(&hw),
+        &games,
+        obs.as_ref(),
+        None,
+        test.as_ref(),
+        false,
+    );
     let selftests = crate::report::self_test(&crate::report::SelfTestInput {
         hw: Some(&hw),
         games: &games,
@@ -281,7 +338,7 @@ fn report() -> i32 {
         obs: obs.as_ref(),
         obs_error: obs_err.as_deref(),
         net: None,
-        test: None,
+        test: test.as_ref(),
         analysis: &analysis,
         selftests: &selftests,
         settings: &st,

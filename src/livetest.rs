@@ -90,6 +90,16 @@ pub struct TestResult {
     /// GPU encodes seen during the test (program, codec, size, FPS).
     #[serde(default)]
     pub encodes_seen: Vec<crate::encoders::EncSession>,
+    /// Other programs open during the test, each with its worst state.
+    /// Program names only, never window titles.
+    #[serde(default)]
+    pub also: Vec<crate::alsorunning::Seen>,
+    /// Network and dropped frames every 5 seconds, to explain causes.
+    #[serde(default)]
+    pub moments: Vec<crate::alsorunning::Moment>,
+    /// "record" or "stream": what the user chose to test.
+    #[serde(default)]
+    pub mode: String,
     pub notes: Vec<String>,
 }
 
@@ -122,6 +132,12 @@ pub struct TestState {
     pub stream_active: bool,
     /// Frames OBS skipped for encoding lag since measuring began, in percent.
     pub skipped_pct: Option<f32>,
+    /// Skipped frames since measuring began, as a count.
+    pub skipped: u64,
+    /// The loudest game (Desktop Audio) level in the last reading, in dB.
+    pub audio_db: Option<f32>,
+    /// Game sound has been heard at least once during the test.
+    pub audio_heard: bool,
 }
 
 pub struct TestHandle {
@@ -152,7 +168,7 @@ pub struct TestConfig {
     pub need_stream: bool,
 }
 
-pub fn start(cfg: TestConfig, ctx: eframe::egui::Context) -> TestHandle {
+pub fn start(cfg: TestConfig, ctx: crate::waker::Waker) -> TestHandle {
     let state = Arc::new(Mutex::new(TestState {
         phase: Phase::Connecting,
         elapsed: 0.0,
@@ -163,6 +179,9 @@ pub fn start(cfg: TestConfig, ctx: eframe::egui::Context) -> TestHandle {
         rec_active: false,
         stream_active: false,
         skipped_pct: None,
+        skipped: 0,
+        audio_db: None,
+        audio_heard: false,
     }));
     let stop = Arc::new(AtomicBool::new(false));
     let (st, sp) = (state.clone(), stop.clone());
@@ -203,7 +222,7 @@ fn run(
     cfg: &TestConfig,
     st: &Arc<Mutex<TestState>>,
     stop: &Arc<AtomicBool>,
-    ctx: &eframe::egui::Context,
+    ctx: &crate::waker::Waker,
 ) -> Result<TestResult, String> {
     crate::logger::activity("live test");
     let mut client: Option<Client> = None;
@@ -303,6 +322,9 @@ fn run(
     let mut mic: Vec<f32> = Vec::new();
     let mut desk: Vec<f32> = Vec::new();
     let mut hog_acc: HashMap<String, (f32, u32)> = HashMap::new();
+    // Network totals and OBS's stream bytes at the last reading.
+    let mut net_prev: Option<(u64, u64, Instant)> = None;
+    let mut obs_bytes_prev: Option<(u64, Instant)> = None;
     let me = sysinfo::get_current_pid().ok();
     let mut own_cpu: Vec<f32> = Vec::new();
     let mut own_ram: f32 = 0.0;
@@ -333,8 +355,20 @@ fn run(
         // Every 5 seconds: which game is running, background programs, and
         // frames dropped by each OBS output.
         if tick.is_multiple_of(5) {
+            let mut moment = crate::alsorunning::Moment {
+                t,
+                ..Default::default()
+            };
+            let mut stream_bytes: Option<u64> = None;
             if let Some(c) = client.as_mut() {
                 for o in obs::read_outputs(c).into_iter().filter(|o| o.active) {
+                    if o.label == "Stream" || o.kind.contains("rtmp") || o.kind.contains("whip") {
+                        moment.stream_dropped += o.skipped.unwrap_or(0);
+                        moment.stream_total += o.total.unwrap_or(0);
+                        if let Some(b) = o.bytes {
+                            *stream_bytes.get_or_insert(0) += b;
+                        }
+                    }
                     if let (Some(d), Some(t)) = (o.skipped, o.total) {
                         if o.label == "Stream" {
                             r.streamed = true;
@@ -395,6 +429,51 @@ fn run(
                 e.0 += h.cpu;
                 e.1 += 1;
             }
+            // Also running: names, sound and network, for causes.
+            let now_i = Instant::now();
+            let (mut rx_kbps, mut tx_kbps) = (0u32, 0u32);
+            if let Some((rx, tx)) = crate::alsorunning::net_bytes() {
+                if let Some((prx, ptx, pt)) = net_prev {
+                    let dt = now_i.duration_since(pt).as_secs_f32().max(0.5);
+                    rx_kbps = (rx.saturating_sub(prx) as f32 * 8.0 / 1000.0 / dt) as u32;
+                    tx_kbps = (tx.saturating_sub(ptx) as f32 * 8.0 / 1000.0 / dt) as u32;
+                }
+                net_prev = Some((rx, tx, now_i));
+            }
+            let mut obs_tx_kbps = 0u32;
+            if let Some(b) = stream_bytes {
+                if let Some((pb, pt)) = obs_bytes_prev {
+                    let dt = now_i.duration_since(pt).as_secs_f32().max(0.5);
+                    obs_tx_kbps = (b.saturating_sub(pb) as f32 * 8.0 / 1000.0 / dt) as u32;
+                }
+                obs_bytes_prev = Some((b, now_i));
+            }
+            let game_lc = r.game_running.clone().unwrap_or_default().to_lowercase();
+            let audio: Vec<String> = crate::alsorunning::playing_audio()
+                .into_iter()
+                .filter(|a| game_lc.is_empty() || !game_lc.contains(a.as_str()))
+                .collect();
+            let now = crate::alsorunning::Now {
+                procs: procs.clone(),
+                audio,
+                rx_kbps,
+                tx_kbps,
+                obs_tx_kbps,
+            };
+            let seen = crate::alsorunning::scan(&now);
+            moment.rx_kbps = rx_kbps;
+            moment.tx_kbps = tx_kbps;
+            moment.obs_tx_kbps = obs_tx_kbps;
+            moment.busy = seen
+                .iter()
+                .filter(|s| s.level == crate::alsorunning::Level::Check)
+                .map(|s| s.name.clone())
+                .collect();
+            // The first reading has no rates yet.
+            if net_prev.is_some() && tick > 0 {
+                r.moments.push(moment);
+            }
+            crate::alsorunning::merge(&mut r.also, seen);
         }
 
         let mut recording_stopped = false;
@@ -417,6 +496,7 @@ fn run(
                             && let Ok(mut g) = st.lock()
                         {
                             g.skipped_pct = Some(skip as f32 * 100.0 / total as f32);
+                            g.skipped = skip;
                         }
                     }
                     last_stats = Some(v);
@@ -443,6 +523,8 @@ fn run(
                 }
             }
             c.pump_events(Duration::from_millis(900));
+            // The loudest game sound this second, for the live tile.
+            let mut sec_peak: Option<f32> = None;
             while let Some(ev) = c.events.pop_front() {
                 match ev["eventType"].as_str() {
                     Some("RecordStateChanged") => {
@@ -474,6 +556,9 @@ fn run(
                                     })
                                     .unwrap_or(0.0);
                                 let db = obs::mul_to_db(peak) as f32;
+                                if matches!(role, "desktop" | "app") {
+                                    sec_peak = Some(sec_peak.map_or(db, |o: f32| o.max(db)));
+                                }
                                 if db > -50.0 {
                                     match role {
                                         "mic" => mic.push(db),
@@ -485,6 +570,12 @@ fn run(
                         }
                     }
                     _ => {}
+                }
+            }
+            if let Ok(mut g) = st.lock() {
+                g.audio_db = sec_peak;
+                if sec_peak.is_some_and(|d| d > -50.0) {
+                    g.audio_heard = true;
                 }
             }
             if !recording_stopped

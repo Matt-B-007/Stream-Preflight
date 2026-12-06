@@ -164,7 +164,7 @@ fn send_msg(s: &mut TcpStream, m: &Msg) -> bool {
 use std::io::Read;
 
 /// Streaming PC: answer the gaming PC.
-pub fn start_host(token: Option<String>, ctx: eframe::egui::Context) -> Result<Pairing, String> {
+pub fn start_host(token: Option<String>, ctx: crate::waker::Waker) -> Result<Pairing, String> {
     let listener =
         TcpListener::bind(("0.0.0.0", PORT)).map_err(|e| format!("Can't open port {PORT}: {e}"))?;
     listener.set_nonblocking(true).map_err(|e| e.to_string())?;
@@ -252,7 +252,7 @@ fn handle(s: &mut TcpStream, st: &Arc<Mutex<PairState>>) {
 pub fn start_client(
     host: String,
     token: Option<String>,
-    ctx: eframe::egui::Context,
+    ctx: crate::waker::Waker,
 ) -> Result<Pairing, String> {
     let state = Arc::new(Mutex::new(PairState {
         token,
@@ -393,7 +393,7 @@ mod tests {
     #[test]
     fn pairing_round_trip_on_this_pc() {
         // Host and client on loopback: pair with the code, then exchange reports.
-        let ctx = eframe::egui::Context::default();
+        let ctx = crate::waker::Waker::default();
         let host = match start_host(None, ctx.clone()) {
             Ok(h) => h,
             Err(_) => return, // port in use on this machine

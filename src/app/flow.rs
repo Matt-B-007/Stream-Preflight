@@ -14,11 +14,8 @@ pub(super) const SHORTCUTS: [(&str, &str); 8] = [
     ("Ctrl+,", "Settings"),
     ("?", "This list of shortcuts"),
     ("Ctrl+Q", "Quit"),
-    ("Ctrl+Enter", "Do the Next step shown at the bottom"),
-    (
-        "Alt+1 … Alt+6",
-        "Home, Test, Fixes, Live, History, Your setup",
-    ),
+    ("Ctrl+Enter", "Do the main next step"),
+    ("Alt+1 … Alt+6", "Deck, Test, Fixes, Live, History, Setup"),
     ("Esc", "Close a dialog"),
     ("↑ ↓ Enter", "Pick a result in command search"),
 ];
@@ -42,7 +39,7 @@ pub(super) enum Cmd {
 }
 
 pub(super) const COMMANDS: [(&str, Cmd); 21] = [
-    ("Home", Cmd::Home),
+    ("Deck (home)", Cmd::Home),
     ("Test: before you stream", Cmd::Test),
     ("Fixes: what to change", Cmd::Fixes),
     ("Live", Cmd::Live),
@@ -97,18 +94,16 @@ pub(super) fn matches(query: &str) -> Vec<(&'static str, Cmd)> {
 }
 
 /// What's new, in plain words (the changelog has the technical details).
-pub(super) const WHATS_NEW_SUMMARY: &str =
-    "Easier to start, easier to understand, and it tells you things while you play.";
-pub(super) const WHATS_NEW: [&str; 9] = [
-    "Connecting OBS is three steps with drawings of where to click, and the password is checked as soon as you paste it.",
-    "If it can't connect, it says why in one line: OBS isn't open, the server is off, or the password didn't work.",
-    "Scores have a word under them (Great, Good, Needs work, Rough) and plain names: How smooth it ran, Your settings.",
-    "Each fix says what it gets you first, explains the setting, and has Show me where: a drawing of the place in OBS.",
-    "Your first test is the 1-minute one, and Preflight tells you when to stop recording, with an optional sound.",
-    "While live, a notification when frames start dropping, and the tray dot turns amber or red.",
-    "Your setup is in the sidebar, History is one page, and Settings has five sections.",
-    "After a retest, Home shows what your changes did: before and after.",
-    "Menus, text boxes and focus rings look more at home on KDE.",
+pub(super) const WHATS_NEW_SUMMARY: &str = "The 1.0 candidate: a new look, a choice of test, and results that explain what caused a problem.";
+pub(super) const WHATS_NEW: [&str; 8] = [
+    "A new look: a rail of icons on the left, and a Deck with one score, four instruments and the next fixes.",
+    "Pick your test: Record only (private) or Stream and record (tests your upload, hidden from viewers).",
+    "Also running: before a test, the programs that can affect a stream, by name only, never window titles.",
+    "Results explain causes, like \"Steam's download caused your dropped frames\" or \"Spotify was in your stream\".",
+    "Live says whether a problem is your upload or your PC, and where each output is going.",
+    "Bitrate advice checked against Twitch, YouTube and Kick's current guidance.",
+    "AUR packages: stream-preflight-bin (signed release) and stream-preflight (from source).",
+    "Screen readers hear each control's name and state, and everything works with Tab and Space.",
 ];
 
 /// The tour: 5 short steps.

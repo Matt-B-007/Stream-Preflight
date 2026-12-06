@@ -1336,7 +1336,13 @@ impl App {
                         ui,
                         "Removes the program and its app menu entry. You choose whether your settings and logs go too. Never touches OBS or your games.",
                     );
-                    if theme::danger(ui, "Uninstall…").clicked() {
+                    if crate::update::managed_install().is_some() {
+                        // A package's files belong to the package manager.
+                        theme::small(
+                            ui,
+                            "Installed by your package manager: remove it there (for example: sudo pacman -R stream-preflight-bin). Your settings and history in your home folder stay.",
+                        );
+                    } else if theme::danger(ui, "Uninstall…").clicked() {
                         self.open_uninstall_box();
                     }
                 });

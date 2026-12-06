@@ -10,51 +10,37 @@ Linux (Windows builds are paused for now). Free, no account, no ads, no analytic
 |---|---|
 | ![Home, dark theme](docs/screenshots/home-dark.png) | ![Home, light theme](docs/screenshots/home-light.png) |
 
-| Test | Fixes | Live |
+| Start a test | Test results | Live |
 |---|---|---|
-| ![Test while you play](docs/screenshots/test.png) | ![Fix what matters, one at a time](docs/screenshots/fixes.png) | ![Live: bitrate, lost frames and PC load](docs/screenshots/live.png) |
+| ![Pick a test and see what else is running](docs/screenshots/test-start.png) | ![Results that explain what affected the test](docs/screenshots/test.png) | ![Live: bitrate, each output and whose problem it is](docs/screenshots/live.png) |
 
-Dark or light follows your desktop; change it in **Settings › Appearance**.
+Dark or light follows your desktop; change it in **Settings › General**.
 
 ## Install (Linux)
 
-One line. It downloads the newest version from GitHub Releases, checks it, installs it for you (no sudo) and adds it to your app menu:
+Stream Preflight comes from the AUR, so your AUR helper installs it and keeps it up to date:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Matt-B-007/Stream-Preflight/main/install.sh | sh
+paru -S stream-preflight-bin   # the signed release build (or: yay -S stream-preflight-bin)
+paru -S stream-preflight       # or build it from source
 ```
 
-Options go after `sh -s --`, for example `... | sh -s -- --beta`:
+The `-bin` package checks the release's signature against the maintainer's keys before it installs. Both pull in Qt 6 and Kirigami (KDE's toolkit, which the window is built with). For KDE's own look on buttons and menus, also install `qqc2-desktop-style` (Plasma usually has it already). The PKGBUILDs live in [`packaging/aur`](packaging/aur).
 
-| Option | What it does |
-|---|---|
-| `--beta` | The newest beta, even when there's a stable version (while there are only betas, you get the newest beta anyway) |
-| `--version 0.1.0-beta.8` | A specific version |
-| `--no-launch` | Don't start Stream Preflight afterwards |
-| `--from-source` | Build it with cargo instead of downloading the program |
-| `--uninstall` | Remove it (add `--delete-settings` to remove settings and history too) |
+**Installed beta.14 or earlier with the old one-line command?** Remove that copy first (your settings and history stay), then install from the AUR:
 
-The installer checks the program against `SHA256SUMS`, and checks that file's signature when `minisign` is installed (`sudo pacman -S minisign`). 64-bit Linux, glibc 2.30 or newer. Run the line again any time to reinstall.
+```sh
+stream-preflight --uninstall
+paru -S stream-preflight-bin
+```
 
 Windows builds are paused for now; the Windows code stays in the project.
 
 ## Updates
 
-Stream Preflight checks GitHub's public list of releases once a day (you can turn that off in **Settings › Updates**). When there's a newer version, an **Update** button appears top right; it shows what's new, with **Update now**, **Later** and **Skip this version**. Before anything is replaced:
+Your AUR helper installs updates with the rest of your system (for example `paru -Syu`). Preflight also checks GitHub's public list of releases once a day and tells you when a new version is out (turn that off in **Settings › Updates & about**; **Skip this version** hides one). It counts a release only when `SHA256SUMS` carries a valid signature from the maintainer's key (a main key and an offline backup key are built in; either is accepted). Your settings always stay.
 
-1. The download must match `SHA256SUMS`.
-2. `SHA256SUMS` must carry a valid signature from the maintainer's key (the app has a main key and an offline backup key built in, and accepts either).
-3. The new version must pass its own quick self-test.
-
-If any of these fails, nothing changes. A release that doesn't have its signature yet counts as "not ready yet". Your settings always stay.
-
-- **Restart when you're ready**: after it installs, Preflight asks you to restart; it doesn't restart by itself.
-- **Go back**: the version you had before is kept. **Settings › Updates › Go back** (or `stream-preflight --rollback`) puts it back.
-- **Betas** are named after the next version: `v0.1.0-beta.8` comes before `v0.1.0`. Beta builds look for betas automatically; the **Stable / Beta** switch in **Settings › Updates** changes that.
-- **Switch back to stable** installs the latest stable version, even if it's older than your beta.
-- Installed with a package manager (in `/usr` or `/opt`)? Update with the package manager instead, for example `paru -Syu`.
-
-Versions up to beta.7 can't update by themselves any more: reinstall with the one-line command above.
+**Betas** are named after the next version: `v0.1.0-beta.15` comes before `v0.1.0`.
 
 ## Command line
 
@@ -63,9 +49,7 @@ Versions up to beta.7 can't update by themselves any more: reinstall with the on
 | `stream-preflight --version` | Prints the version |
 | `stream-preflight --self-test` | Checks that the program and its files are in order (`--quick` for the short version) |
 | `stream-preflight --report` | Saves a bug report (same privacy rules as the app) and prints where |
-| `stream-preflight --update` | Installs the newest version, with the same checks as **Update now** |
-| `stream-preflight --rollback` | Goes back to the version you had before the last update |
-| `stream-preflight --uninstall` | Removes the program and its menu entry, keeping settings (`--delete-settings` removes those too). Asks first; `--yes` skips the question |
+| `stream-preflight --uninstall` | Removes a copy installed by the old one-line installer, keeping settings (`--delete-settings` removes those too). Asks first; `--yes` skips the question. An AUR install is removed with pacman instead (`sudo pacman -R stream-preflight-bin`) |
 | `stream-preflight --help` | Lists these options |
 
 Only one window opens at a time: starting Stream Preflight again brings the open window to the front.
@@ -76,17 +60,20 @@ In OBS: **Tools › WebSocket Server Settings › Enable WebSocket server**. Cop
 
 ## What it does
 
-- **Home**: a Get started card you can do in any order (nothing is locked), then one plain answer, your top fixes, last test and last stream. A bar at the top shows OBS, your game, style and platforms, each one click from changing.
-- **Test**: play while OBS records (or streams and records). Preflight measures your GPU, CPU, encoder, skipped and dropped frames, and audio levels. A checklist ticks itself as OBS starts.
-- **Fixes**: one change at a time, ordered by your style (Competitive, Balanced or Cinematic). Each fix says exactly where the setting is and notices when you've changed it. **Your setup** (from Home) shows OBS, game and PC settings side by side.
-- **Live**: bitrate, dropped and skipped frames, each output and your recording, while you stream.
+- **Deck**: one score (the weaker of how smoothly your last test ran and how good your settings are), four instruments for your game, OBS, PC and network, the next fixes and your last stream. New users get a Get started card they can do in any order. A bar at the top shows OBS, your game, style and platforms, each one click from changing.
+- **Test**: pick **Record only** (private) or **Stream and record** (tests your upload too, hidden from viewers with Twitch's bandwidth test or a YouTube unlisted stream). Play while OBS records; Preflight measures your GPU, CPU, encoder, skipped and dropped frames, and audio levels, and a checklist ticks itself.
+- **Also running**: before a test, the programs that can affect a stream (downloads, cloud sync, music in Desktop Audio, voice chat, other recorders), read by program name only, never window titles.
+- **Results that explain causes**: "Steam's download caused your dropped frames", "Spotify was in your stream", "Nothing else used the GPU encoder", each with the fix, plus the upload during a stream-and-record test.
+- **Fixes**: one change at a time, ordered by your style (Competitive, Balanced or Cinematic). Each fix says what it gets you, exactly where the setting is, and notices when you've changed it. **Setup** shows OBS, game and PC settings side by side.
+- **Live**: bitrate, where each output is going, dropped and skipped frames, and one plain message that says whether a problem is your upload or your PC.
 - **History**: a summary after each stream (bitrate, dropped frames, what caused them and your recording), and everything you tested and changed.
 - **Games**: profiles for popular games, plus an automatic reader for Unity, Unreal, Source and Godot games from Steam, Heroic, Lutris, Bottles, Epic and Game Pass, and Minecraft from any launcher.
 - **Several platforms**: Twitch, YouTube and Kick, through OBS plugins or a restream service.
 - **Two PCs**: connect to OBS on your streaming PC, with capture card checks (frame rate, resolution, colour range, MJPEG, HDR, refresh rate judder). **Paired mode** links Preflight on both PCs with a 6-digit code over your home network.
 - **System tray**: the icon shows OBS not connected, ready, things to fix, testing or live, with notifications when a test finishes or a stream ends. **Start at login** (off by default) and **start in the tray**. On KDE and GNOME Wayland, where a window can't hide itself, a small tray-only Preflight keeps watching OBS and opens the window when you click the icon.
 - **Light while you game**: no redrawing while minimized or in the tray, and at most once a second while the game is in front. Help shows Preflight's own processor and memory use.
-- **Updates**: signed GitHub Releases, checked against a checksum and the maintainer's signature, and self-tested before they go in place. The previous version is kept so you can go back.
+- **A native KDE window**: built with Kirigami on Qt 6, so it follows your desktop's scaling, fonts and accessibility settings.
+- **Updates**: from the AUR, built from signed GitHub Releases. Preflight tells you when a new version is out.
 
 ## Keyboard
 
@@ -96,18 +83,18 @@ In OBS: **Tools › WebSocket Server Settings › Enable WebSocket server**. Cop
 | Ctrl+, | Settings |
 | ? | All shortcuts |
 | Ctrl+Q | Quit |
-| Ctrl+Enter | The Next step shown at the bottom |
-| Alt+1 … Alt+6 | Home, Test, Fixes, Live, History, Your setup |
-| Ctrl+B | Fold the sidebar to icons |
+| Ctrl+Enter | The main next step |
+| Alt+1 … Alt+6 | Deck, Test, Fixes, Live, History, Setup |
+| Tab, Space | Move between controls and press them |
 
-Help, What's new, the tour and Report a problem are in the **?** menu, top right.
+Help, What's new, the tour and Report a problem are in the **?** menu, top right; the magnifier opens command search. Screen readers (Orca) hear each control's name and state.
 
 ## Where Preflight keeps its files
 
 | What | Where (Linux) |
 |---|---|
 | Settings, plus up to 5 automatic backups | `~/.config/stream-preflight` |
-| History, past streams, preview frames, reports, the version kept for Go back | `~/.local/share/stream-preflight` |
+| History, past streams, preview frames, reports | `~/.local/share/stream-preflight` |
 | Logs (1 MB per file, 3 kept) and crash notes | `~/.local/state/stream-preflight` |
 | The program | `~/.local/bin/stream-preflight` |
 
@@ -116,11 +103,14 @@ Versions up to beta.8 used `~/.config/streampreflight` and `~/.local/share/strea
 ## Privacy
 
 - Nothing is sent anywhere automatically, and there's no analytics.
-- The only automatic network use: an optional daily update check (reads GitHub's public list of this project's releases), and an optional upload speed test during scans. If your PC's DNS can't find GitHub, the update check asks Cloudflare, then Google, for GitHub's address (only the name `api.github.com` is sent); **Settings › Updates** turns that off. Both can be turned off in Settings.
+- The only automatic network use: an optional daily update check (reads GitHub's public list of this project's releases), and an optional upload speed test during scans. If your PC's DNS can't find GitHub, the update check asks Cloudflare, then Google, for GitHub's address (only the name `api.github.com` is sent); **Settings › Privacy** turns that off. Both can be turned off in Settings.
 - Never collected: stream keys, passwords, tokens, account names, emails, chat, audio, video, IP or MAC addresses, Wi-Fi names, serial numbers or product keys.
 - Bug reports are saved on your PC for you to look at first, and **Report a problem** shows exactly what's in them. Home folders (`~`), user and PC names (`<user>`, `<host>`), Steam IDs (`<steamid>`), IP and MAC addresses (`<ip>`, `<mac>`), keys and tokens (`<secret>`), player names, and OBS scene and source names are removed. Reports and logs delete themselves after 14 days.
 - The OBS password is encrypted with Windows' data protection on Windows, and stored in a file only you can read on Linux.
 - Paired mode talks only to computers on your home network, and only after you've typed the code.
+- **Also running** reads program names, never window titles, and which programs play sound, never what they play. Network use during a test is the whole PC's total, never which site.
+
+The full statement is in [PRIVACY.md](PRIVACY.md); common questions are answered in [docs/FAQ.md](docs/FAQ.md).
 
 ## Safe by design
 
@@ -130,7 +120,7 @@ Versions up to beta.8 used `~/.config/streampreflight` and `~/.local/share/strea
 
 ## Building from source
 
-Uses the Rust version pinned in `rust-toolchain.toml` (rustup installs it). Before uploading, run `sh scripts/check.sh`: it runs exactly what CI runs (formatting, clippy, build, tests, the program's self-test, dependency licences, shell scripts and GitHub's YAML files). It needs rustup, cargo-deny, shellcheck and PyYAML, and lists anything missing with the install command; on Arch or CachyOS: `sudo pacman -S --needed rustup cargo-deny shellcheck python-yaml`, then `rustup toolchain install` in the project folder. Exit code 0 = passed, 1 = a check failed, 3 = only tools missing. The window code lives in `src/app/`, one file per screen (`home.rs`, `test.rs`, `fixes.rs`, `results.rs`, `live.rs`, `history_page.rs`, `settings.rs`, `help.rs`, `setup.rs`) plus `state.rs` (data and background work), `shell.rs` (sidebar, top bar, Next bar, banners, update dialog), `flow.rs` (shortcuts, command search, What's new, tour), `undo.rs`, `tray.rs`, `pcs.rs` and `widgets.rs`. All colours are in `src/theme.rs`; fonts and their licences are in `assets/fonts`, and `tools/lucide-subset.py` rebuilds the icon font.
+Uses the Rust version pinned in `rust-toolchain.toml` (rustup installs it). Before uploading, run `sh scripts/check.sh`: it runs exactly what CI runs (formatting, clippy, build, tests, the program's self-test, dependency licences, shell scripts and GitHub's YAML files). It needs rustup, cargo-deny, shellcheck and PyYAML, and lists anything missing with the install command; on Arch or CachyOS: `sudo pacman -S --needed rustup cargo-deny shellcheck python-yaml`, then `rustup toolchain install` in the project folder. Exit code 0 = passed, 1 = a check failed, 3 = only tools missing. The window code lives in `src/app/`, one file per screen (`home.rs`, `test.rs`, `fixes.rs`, `results.rs`, `live.rs`, `history_page.rs`, `settings.rs`, `help.rs`, `setup.rs`) plus `state.rs` (data and background work), `shell.rs` (the rail, top bar, Next bar, banners, update dialog), `connect.rs` (connecting to OBS), `flow.rs` (shortcuts, command search, What's new, tour), `undo.rs`, `tray.rs`, `pcs.rs` and `widgets.rs`. All colours are in `src/theme.rs`; fonts and their licences are in `assets/fonts`, and `tools/lucide-subset.py` rebuilds the icon font.
 
 ```sh
 cargo build --release
@@ -143,11 +133,12 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how changes are made and [RELEASING.m
 
 ## Uninstall
 
-**Settings › About & uninstall › Uninstall** removes the program and its menu entry. Your settings and logs stay unless you tick **Also delete my settings and logs**. From a terminal: `stream-preflight --uninstall`, or the install line with `-s -- --uninstall`. On Windows you can also uninstall from **Settings › Apps**. OBS and your games are never touched.
+**Settings › About & uninstall › Uninstall** removes the program and its menu entry. Your settings and logs stay unless you tick **Also delete my settings and logs**. From a terminal: `stream-preflight --uninstall`, or the install line with `-s -- --uninstall`. On Windows you can also uninstall from **Settings › Apps**. Installed from the AUR? Remove it with pacman (`sudo pacman -R stream-preflight-bin`). OBS and your games are never touched.
 
 ## Help and security
 
-- Questions and problems: [SUPPORT.md](SUPPORT.md).
+- Questions and problems: [SUPPORT.md](SUPPORT.md) and [docs/FAQ.md](docs/FAQ.md).
+- Testing a beta: [docs/TESTER-BRIEF.md](docs/TESTER-BRIEF.md) and the checklist in [docs/TESTING.md](docs/TESTING.md).
 - Security problems: please report them privately, as [SECURITY.md](SECURITY.md) explains.
 
 ## Licence

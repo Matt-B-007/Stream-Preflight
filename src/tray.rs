@@ -201,7 +201,7 @@ pub struct Tray {
 
 impl Tray {
     /// Starts the tray icon. `None` when the desktop has no tray.
-    pub fn start(ctx: eframe::egui::Context) -> Option<Tray> {
+    pub fn start(ctx: crate::waker::Waker) -> Option<Tray> {
         let (tx, rx) = mpsc::channel();
         let view = TrayView {
             status: "Idle".into(),
@@ -367,7 +367,7 @@ mod imp {
     struct Sni {
         view: TrayView,
         tx: Sender<TrayCmd>,
-        ctx: eframe::egui::Context,
+        ctx: crate::waker::Waker,
     }
 
     impl Sni {
@@ -460,7 +460,7 @@ mod imp {
     impl Imp {
         pub fn start(
             tx: Sender<TrayCmd>,
-            ctx: eframe::egui::Context,
+            ctx: crate::waker::Waker,
             view: TrayView,
         ) -> Result<Imp, String> {
             let handle = Sni { view, tx, ctx }.spawn().map_err(|e| e.to_string())?;
@@ -508,7 +508,7 @@ mod imp {
 
     struct Shared {
         tx: Sender<TrayCmd>,
-        ctx: eframe::egui::Context,
+        ctx: crate::waker::Waker,
         view: TrayView,
         note: Option<(String, String)>,
         hwnd: isize,
@@ -674,7 +674,7 @@ mod imp {
     impl Imp {
         pub fn start(
             tx: Sender<TrayCmd>,
-            ctx: eframe::egui::Context,
+            ctx: crate::waker::Waker,
             view: TrayView,
         ) -> Result<Imp, String> {
             if SHARED
@@ -791,7 +791,7 @@ mod imp {
     impl Imp {
         pub fn start(
             _: std::sync::mpsc::Sender<TrayCmd>,
-            _: eframe::egui::Context,
+            _: crate::waker::Waker,
             _: TrayView,
         ) -> Result<Imp, String> {
             Err("no tray on this system".into())

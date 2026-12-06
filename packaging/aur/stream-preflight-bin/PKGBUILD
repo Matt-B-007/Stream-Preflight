@@ -1,0 +1,68 @@
+# Maintainer: Matt-B-007 <https://github.com/Matt-B-007>
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# The signed release build from GitHub. prepare() checks SHA256SUMS against
+# the maintainer's minisign keys (either one), then the program against
+# SHA256SUMS, the same checks the app makes before it updates itself.
+# scripts/aur-update.sh fills in pkgver, _tag and the checksums.
+
+pkgname=stream-preflight-bin
+_tag=v0.1.0-beta.15
+pkgver=0.1.0beta15
+pkgrel=1
+pkgdesc="Checks your game, OBS and PC before you stream, and explains what to fix"
+arch=('x86_64')
+url="https://github.com/Matt-B-007/Stream-Preflight"
+license=('GPL-3.0-or-later')
+depends=('glibc' 'gcc-libs' 'qt6-base' 'qt6-declarative' 'kirigami' 'hicolor-icon-theme')
+optdepends=('qqc2-desktop-style: the KDE look for buttons, boxes and menus'
+            'ffmpeg: the viewer preview after a test'
+            'libpulse: see which programs play sound during a test (pactl)'
+            'nvidia-utils: GPU and encoder readings on NVIDIA cards')
+makedepends=('minisign')
+provides=('stream-preflight')
+conflicts=('stream-preflight')
+_rel="${url}/releases/download/${_tag}"
+_raw="https://raw.githubusercontent.com/Matt-B-007/Stream-Preflight/${_tag}"
+source=("stream-preflight-arch-${pkgver}.gz::${_rel}/stream-preflight-arch.gz"
+        "SHA256SUMS-${pkgver}::${_rel}/SHA256SUMS"
+        "SHA256SUMS-${pkgver}.minisig::${_rel}/SHA256SUMS.minisig"
+        "stream-preflight.desktop::${_raw}/packaging/linux/stream-preflight.desktop"
+        "icon.svg::${_raw}/assets/icon/icon.svg"
+        "icon-256.png::${_raw}/assets/icon/icon-256.png")
+noextract=("stream-preflight-arch-${pkgver}.gz")
+sha256sums=('SKIP'
+            'SKIP'
+            'SKIP'
+            'SKIP'
+            'SKIP'
+            'SKIP')
+
+# The maintainer's public keys, the same two the app trusts.
+_key_primary="RWQcs3jtP2jTiAMafwQX8UwciSjOH4o9tQcCVvYl2NkdnOeVupKPlhvC"
+_key_backup="RWRObC9qlP598z1kmTFw7W+TKYKk3w2/63qWyRWkvRSkqGwGEgjmOlGe"
+
+prepare() {
+    cd "$srcdir" || return 1
+    cp "SHA256SUMS-${pkgver}" SHA256SUMS
+    cp "SHA256SUMS-${pkgver}.minisig" SHA256SUMS.minisig
+    if ! minisign -Vm SHA256SUMS -x SHA256SUMS.minisig -P "$_key_primary" -q \
+        && ! minisign -Vm SHA256SUMS -x SHA256SUMS.minisig -P "$_key_backup" -q; then
+        echo "SHA256SUMS isn't signed by the maintainer's key. Stopping." >&2
+        return 1
+    fi
+    cp "stream-preflight-arch-${pkgver}.gz" stream-preflight-arch.gz
+    if ! grep ' stream-preflight-arch.gz$' SHA256SUMS | sha256sum -c -; then
+        echo "The program doesn't match the signed checksum. Stopping." >&2
+        return 1
+    fi
+    gzip -dc stream-preflight-arch.gz > stream-preflight
+}
+
+package() {
+    cd "$srcdir" || return 1
+    install -Dm755 stream-preflight "$pkgdir/usr/bin/stream-preflight"
+    install -Dm644 stream-preflight.desktop "$pkgdir/usr/share/applications/stream-preflight.desktop"
+    install -Dm644 icon.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/stream-preflight.svg"
+    install -Dm644 icon-256.png "$pkgdir/usr/share/icons/hicolor/256x256/apps/stream-preflight.png"
+}

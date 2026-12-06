@@ -445,7 +445,22 @@ pub fn build_sections(i: &ReportInput) -> Vec<Section> {
         id: "logs",
         title: "Recent activity (last 150 log lines)",
         include: true,
-        content: crate::logger::recent(150).join("\n"),
+        content: {
+            // From the command line nothing has been logged in this run, so
+            // the last lines of the log file are used instead.
+            let mut lines = crate::logger::recent(150);
+            if lines.is_empty()
+                && let Ok(t) =
+                    std::fs::read_to_string(crate::util::dirs().logs.join("preflight.log"))
+            {
+                let all: Vec<&str> = t.lines().collect();
+                lines = all[all.len().saturating_sub(150)..]
+                    .iter()
+                    .map(|l| l.to_string())
+                    .collect();
+            }
+            lines.join("\n")
+        },
     });
     let crashes = crate::logger::pending_crashes();
     if !crashes.is_empty() {
@@ -762,6 +777,8 @@ pub fn open_file(p: &std::path::Path) {
 
 /// Copies text with the system's own tool as well (wl-copy on Wayland,
 /// xclip/xsel on X11), in case the app's clipboard doesn't reach other apps.
+// Only the Windows window uses this; Qt's clipboard works on Wayland by itself.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn copy_fallback(text: &str) {
     #[cfg(not(windows))]
     {

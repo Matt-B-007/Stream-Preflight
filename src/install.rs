@@ -28,6 +28,8 @@ pub fn target() -> Option<PathBuf> {
 }
 
 /// Running from the installed place already?
+// Only the Windows window uses this; Linux installs and updates come from the AUR.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn is_installed() -> bool {
     match (
         std::env::current_exe()
@@ -80,6 +82,8 @@ pub fn install() -> Result<PathBuf, String> {
 /// Starts the installed copy (after installing or updating).
 /// Starts `p` as the replacement for this window (after an update or Go back).
 /// It waits for this window to close instead of bringing it forward.
+// Only the Windows window uses this; Linux installs and updates come from the AUR.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn launch(p: &std::path::Path) -> bool {
     std::process::Command::new(p)
         .env(crate::instance::RESTART_ENV, "1")

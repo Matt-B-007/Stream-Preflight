@@ -206,7 +206,7 @@ fn current_path() -> std::path::PathBuf {
     crate::util::dirs().streams.join("current.json")
 }
 
-pub fn start(cfg: WatchConfig, ctx: eframe::egui::Context) -> WatchHandle {
+pub fn start(cfg: WatchConfig, ctx: crate::waker::Waker) -> WatchHandle {
     let state = Arc::new(Mutex::new(WatchState::default()));
     let stop = Arc::new(AtomicBool::new(false));
     let stopped = Arc::new(AtomicBool::new(false));
@@ -232,7 +232,7 @@ fn run(
     st: Arc<Mutex<WatchState>>,
     stop: Arc<AtomicBool>,
     cmds: Receiver<Cmd>,
-    ctx: eframe::egui::Context,
+    ctx: crate::waker::Waker,
 ) {
     // A stream from last time that wasn't finished.
     let mut pending: Option<StreamLog> = std::fs::read_to_string(current_path())
@@ -546,7 +546,7 @@ fn finish(
     mut l: StreamLog,
     partial: Option<String>,
     st: &Arc<Mutex<WatchState>>,
-    ctx: &eframe::egui::Context,
+    ctx: &crate::waker::Waker,
 ) {
     let _ = std::fs::remove_file(current_path());
     if l.samples.len() < 3 {

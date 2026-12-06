@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Prints the release notes for a tag: its CHANGELOG.md section, then the
-# one-line install command.
+# AUR install line.
 #
 #   sh scripts/release-notes.sh v0.1.0-beta.8
 set -eu
@@ -15,6 +15,6 @@ if [ -z "$notes" ]; then
     notes="Stream Preflight $tag"
 fi
 printf '%s\n\n' "$notes"
-printf 'Install or update with one line:\n\n'
-printf '    curl -fsSL https://raw.githubusercontent.com/Matt-B-007/Stream-Preflight/main/install.sh | sh\n\n'
-printf 'Every download is checked against SHA256SUMS, which is signed (SHA256SUMS.minisig).\n'
+printf 'Install or update from the AUR:\n\n'
+printf '    paru -S stream-preflight-bin     (or yay -S, or stream-preflight to build from source)\n\n'
+printf 'stream-preflight-arch.gz is the build the AUR package installs. It is checked against SHA256SUMS, which is signed (SHA256SUMS.minisig).\n'

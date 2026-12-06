@@ -490,177 +490,509 @@ impl App {
     }
 
     pub(super) fn ui_step2(&mut self, ui: &mut Ui, ctx: &egui::Context) {
-        let mut action: Option<&str> = None;
-        let mut rec_act: Option<(String, String)> = None;
         let phase = self.test_handle.as_ref().map(|h| h.phase());
-        let (elapsed, last, shots) = self
+        let show_done =
+            self.test.is_some() && !self.want_new_test && !matches!(phase, Some(Phase::Measuring));
+        let (action, rec_act) = if matches!(phase, Some(Phase::Measuring)) {
+            (self.test_running(ui), None)
+        } else if show_done {
+            self.test_done(ui)
+        } else {
+            self.test_start(ui, phase)
+        };
+        self.do_recording_act(ctx, rec_act);
+        match action {
+            Some("stop") => {
+                if let Some(h) = &self.test_handle {
+                    h.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+                }
+            }
+            Some("to3") => self.set_step(3),
+            Some("to4") => self.set_step(4),
+            Some("results") => self.go(Screen::Results),
+            Some("again") => {
+                // The last kind of test the user picked.
+                self.quick_next = self.st.last_test == "quick";
+                self.show_bw_help = self.st.last_test == "stream_record";
+                self.want_new_test = true;
+                self.watch_retry_at = 0.0;
+            }
+            Some("bw_help") => self.show_bw_help = !self.show_bw_help,
+            Some("tray") => self.pending_act = Some(NextAct::ToTray),
+            Some("check") => self.pending_act = Some(NextAct::CheckChanges),
+            Some("fixes") => self.set_step(3),
+            Some("bw_copied") => self.toast(
+                ctx,
+                "Copied. Paste it at the very end of your stream key in OBS.".to_string(),
+            ),
+            Some("measure_next_stream") => {
+                self.st.measure_next_stream = true;
+                self.st.save();
+                self.show_bw_help = false;
+                self.toast(ctx, "OK. Preflight will measure your stream and recording together during your next real stream.".to_string());
+            }
+            Some("stream_record_now") => {
+                self.show_bw_help = true;
+                self.quick_next = false;
+                self.st.last_test = "stream_record".into();
+                self.st.save();
+                self.want_new_test = true;
+                self.watch_retry_at = 0.0;
+                if let Some(h) = &self.test_handle
+                    && !matches!(h.phase(), Phase::Measuring)
+                {
+                    h.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+                    self.test_handle = None;
+                }
+            }
+            Some("bw_added") => {
+                self.st.bandwidth_test_pending = true;
+                self.st.save();
+                log::info!("User added the Twitch bandwidth-test flag for a stream + record test");
+            }
+            Some("system") => {
+                self.stop_watching_if_idle();
+                self.test_handle = None;
+                self.want_new_test = true;
+                self.start_test(ctx, true);
+            }
+            _ => {}
+        }
+    }
+
+    /// While measuring: what to do, the time left, four live readings and
+    /// a checklist that ticks itself.
+    fn test_running(&mut self, ui: &mut Ui) -> Option<&'static str> {
+        let mut action: Option<&'static str> = None;
+        let (elapsed, last, shots, target, rec_on, skipped, audio_db, audio_heard) = self
             .test_handle
             .as_ref()
             .and_then(|h| {
-                h.state
-                    .lock()
-                    .ok()
-                    .map(|s| (s.elapsed, s.last.clone(), s.shots))
+                h.state.lock().ok().map(|s| {
+                    (
+                        s.elapsed,
+                        s.last.clone(),
+                        s.shots,
+                        s.target,
+                        s.rec_active,
+                        s.skipped,
+                        s.audio_db,
+                        s.audio_heard,
+                    )
+                })
             })
-            .unwrap_or((0.0, None, 0));
-        let show_done =
-            self.test.is_some() && !self.want_new_test && !matches!(phase, Some(Phase::Measuring));
-        theme::hero_card(ui, |ui| {
-            ui.vertical(|ui| {
-                // "In progress" once measuring starts; before that it's still a to-do.
-                let testing = matches!(phase, Some(Phase::Measuring));
-                if testing || show_done {
-                    ui.label(theme::caps("Test", 12.0, pal().accent));
-                } else {
-                    do_next_label(ui);
-                }
-                let running = self.games.iter().any(|g| g.running);
-                let head = if show_done {
-                    "Test complete"
-                } else if testing {
-                    "Test in progress"
-                } else if !running {
-                    "Start a game, then record in OBS"
-                } else if self.show_bw_help {
-                    "Start streaming and recording in OBS"
-                } else {
-                    "Start recording in OBS"
-                };
-                ui.label(
-                    RichText::new(head)
-                        .size(22.0)
-                        .family(theme::title_family())
-                        .strong(),
-                );
-            });
-            ui.add_space(6.0);
-            if matches!(phase, Some(Phase::Measuring)) {
-                let target = self
-                    .test_handle
-                    .as_ref()
-                    .and_then(|h| h.state.lock().ok().map(|s| s.target))
-                    .unwrap_or(livetest::TARGET_SECONDS);
-                let left = (target - elapsed).max(0.0);
-                ui.horizontal(|ui| {
-                    let head = if left > 0.0 {
-                        "Measuring · keep playing".to_string()
-                    } else if shots < livetest::PREVIEW_SHOTS {
-                        format!(
-                            "Grabbing preview frames ({shots} of {}) · keep playing",
-                            livetest::PREVIEW_SHOTS
-                        )
-                    } else {
-                        "All done · stop the recording in OBS".to_string()
-                    };
-                    ui.label(RichText::new(head).size(22.0).strong());
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(
-                            RichText::new(format!(
-                                "{}:{:02} left",
-                                (left as u32) / 60,
-                                (left as u32) % 60
-                            ))
-                            .monospace(),
-                        );
-                    });
-                });
-                theme::bar(ui, elapsed / target, pal().accent, 10.0);
-                if let Some(s) = last {
-                    // Only what this PC can report: no "Not readable" boxes.
-                    let mut cells: Vec<(&str, String)> = Vec::new();
-                    if let Some(g) = s.gpu {
-                        let w = if g >= 92.0 { "Maxed out" } else { "Has room" };
-                        cells.push(("GPU", format!("{w} · {g:.0}%")));
-                    }
-                    let cw = if s.cpu >= 85.0 {
-                        "Nearly full"
-                    } else {
-                        "Plenty spare"
-                    };
-                    cells.push(("CPU", format!("{cw} · {:.0}%", s.cpu)));
-                    if let Some(t) = s.gpu_temp {
-                        let w = if t >= 87.0 { "Hot" } else { "Normal" };
-                        cells.push(("GPU temperature", format!("{w} · {t:.0}°C")));
-                    }
-                    ui.columns(3, |c| {
-                        for (i, (label, value)) in cells.iter().enumerate() {
-                            theme::inset(&mut c[i], |ui| {
-                                theme::small(ui, *label);
-                                ui.label(RichText::new(value).strong());
+            .unwrap_or((
+                0.0,
+                None,
+                0,
+                livetest::TARGET_SECONDS,
+                false,
+                0,
+                None,
+                false,
+            ));
+        let left = (target - elapsed).max(0.0);
+        let game = self
+            .games
+            .iter()
+            .find(|g| g.running)
+            .map(|g| g.name.clone());
+        let has_tray = self.tray.is_some();
+        let busy: Vec<String> = self
+            .encoders
+            .iter()
+            .filter(|e| e.in_use())
+            .map(|e| {
+                format!(
+                    "{}: {}",
+                    e.kind,
+                    e.use_text().trim_start_matches("In use: ")
+                )
+            })
+            .collect();
+        two_cols(ui, 0.62, |ui, col| {
+            if col == 0 {
+                theme::hero_card(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.vertical(|ui| {
+                            ui.set_max_width((ui.available_width() - 150.0).max(200.0));
+                            ui.label(theme::caps("Test in progress", 12.0, pal().accent));
+                            let (head, sub) = if left > 0.0 {
+                                (
+                                    "Keep playing normally".to_string(),
+                                    "Fast motion helps: a fight or a drive is ideal.".to_string(),
+                                )
+                            } else if shots < livetest::PREVIEW_SHOTS {
+                                (
+                                    "Keep playing a few seconds more".to_string(),
+                                    format!(
+                                        "Grabbing frames for the viewer preview ({shots} of {}).",
+                                        livetest::PREVIEW_SHOTS
+                                    ),
+                                )
+                            } else {
+                                (
+                                    "All done: stop recording in OBS".to_string(),
+                                    "Your results appear as soon as the recording stops."
+                                        .to_string(),
+                                )
+                            };
+                            ui.label(
+                                RichText::new(head)
+                                    .size(26.0)
+                                    .family(theme::title_family())
+                                    .strong(),
+                            );
+                            ui.label(RichText::new(sub).size(14.0).color(pal().text_soft));
+                        });
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                            ui.vertical(|ui| {
+                                ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
+                                    ui.label(
+                                        RichText::new(format!(
+                                            "{}:{:02}",
+                                            (left as u32) / 60,
+                                            (left as u32) % 60
+                                        ))
+                                        .monospace()
+                                        .size(44.0)
+                                        .color(pal().text),
+                                    );
+                                    ui.label(
+                                        RichText::new(format!(
+                                            "left of {}:{:02}",
+                                            (target as u32) / 60,
+                                            (target as u32) % 60
+                                        ))
+                                        .size(12.0)
+                                        .color(pal().muted),
+                                    );
+                                });
                             });
-                        }
+                        });
                     });
+                    ui.add_space(8.0);
+                    theme::bar(ui, elapsed / target.max(1.0), pal().accent, 8.0);
+                });
+                ui.add_space(12.0);
+                // Four live readings, each with a word for what it means.
+                let gpu = last.as_ref().and_then(|s| s.gpu);
+                let enc = last.as_ref().and_then(|s| s.enc);
+                let cpu = last.as_ref().map(|s| s.cpu).unwrap_or(0.0);
+                let mut tiles: Vec<(&str, String, Option<f32>, &str, bool)> = Vec::new();
+                match gpu {
+                    Some(g) => tiles.push((
+                        "GPU",
+                        format!("{g:.0}%"),
+                        Some(g / 100.0),
+                        if g >= 92.0 {
+                            "Maxed out"
+                        } else {
+                            "Room to spare"
+                        },
+                        g < 92.0,
+                    )),
+                    None => tiles.push((
+                        "CPU",
+                        format!("{cpu:.0}%"),
+                        Some(cpu / 100.0),
+                        if cpu >= 85.0 {
+                            "Nearly full"
+                        } else {
+                            "Plenty spare"
+                        },
+                        cpu < 85.0,
+                    )),
                 }
-                // Encoders working right now.
-                let busy: Vec<String> = self
-                    .encoders
-                    .iter()
-                    .filter(|e| e.in_use())
-                    .map(|e| {
-                        format!(
-                            "{}: {}",
-                            e.kind,
-                            e.use_text().trim_start_matches("In use: ")
-                        )
-                    })
-                    .collect();
+                if let Some(e) = enc {
+                    tiles.push((
+                        "Encoder",
+                        format!("{e:.0}%"),
+                        Some(e / 100.0),
+                        if e >= 90.0 { "Very busy" } else { "Keeping up" },
+                        e < 90.0,
+                    ));
+                }
+                tiles.push((
+                    "Skipped frames",
+                    skipped.to_string(),
+                    None,
+                    if skipped == 0 {
+                        "None so far"
+                    } else {
+                        "OBS is falling behind"
+                    },
+                    skipped == 0,
+                ));
+                match audio_db {
+                    Some(db) => tiles.push((
+                        "Game audio",
+                        format!("{db:.0} dB"),
+                        Some(((db + 60.0) / 60.0).clamp(0.0, 1.0)),
+                        if db > -3.0 {
+                            "Very loud"
+                        } else if db > -40.0 {
+                            "Good level"
+                        } else {
+                            "Very quiet"
+                        },
+                        db <= -3.0 && db > -40.0,
+                    )),
+                    None if gpu.is_some() => tiles.push((
+                        "CPU",
+                        format!("{cpu:.0}%"),
+                        Some(cpu / 100.0),
+                        if cpu >= 85.0 {
+                            "Nearly full"
+                        } else {
+                            "Plenty spare"
+                        },
+                        cpu < 85.0,
+                    )),
+                    None => {}
+                }
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
+                    let gap = 12.0;
+                    ui.spacing_mut().item_spacing.x = gap;
+                    let n = tiles.len() as f32;
+                    let w = ((ui.available_width() - gap * (n - 1.0)) / n).max(110.0);
+                    for (label, value, frac, word, good) in &tiles {
+                        meter_tile(ui, w, label, value, *frac, word, *good);
+                    }
+                });
+                ui.add_space(12.0);
+                ui.horizontal(|ui| {
+                    if theme::secondary(ui, "Stop the test").clicked() {
+                        action = Some("stop");
+                    }
+                    if has_tray
+                        && quiet_link(ui, "Hide to tray (keeps measuring)")
+                            .on_hover_text("Preflight keeps measuring and tells you when it's done")
+                            .clicked()
+                    {
+                        action = Some("tray");
+                    }
+                });
                 if !busy.is_empty() {
                     theme::small(ui, format!("Encoders: {}", busy.join(" · ")));
                 }
-                theme::small(
-                    ui,
-                    "When the bar fills, keep playing about 10 seconds more for the preview, then stop recording.",
-                );
-                if theme::secondary(ui, "Stop the test").clicked() {
-                    action = Some("stop");
-                }
-                return;
+            } else {
+                theme::card(ui, |ui| {
+                    ui.label(RichText::new("Checklist").size(16.0).strong());
+                    let mins = if target < 100.0 {
+                        "One minute of play"
+                    } else {
+                        "Two minutes of play"
+                    };
+                    for (done, text) in [
+                        (rec_on, "OBS is recording".to_string()),
+                        (
+                            game.is_some(),
+                            game.as_ref()
+                                .map(|g| format!("{g} is running"))
+                                .unwrap_or_else(|| "Game is running".into()),
+                        ),
+                        (audio_heard, "Game audio heard".to_string()),
+                        (left <= 0.0, mins.to_string()),
+                    ] {
+                        ui.separator();
+                        check_line(ui, done, &text);
+                    }
+                    ui.add_space(6.0);
+                    theme::small(
+                        ui,
+                        "Preflight only reads OBS and your PC. You can delete the test recording afterwards.",
+                    );
+                });
             }
-            if show_done {
-                let t = self.test.clone().unwrap();
+        });
+        action
+    }
+
+    /// After a test: one verdict, what else affected it, and the numbers.
+    fn test_done(&mut self, ui: &mut Ui) -> (Option<&'static str>, Option<(String, String)>) {
+        let mut action: Option<&'static str> = None;
+        let mut rec_act: Option<(String, String)> = None;
+        let Some(t) = self.test.clone() else {
+            return (None, None);
+        };
+        let bullets = self.test_summary(&t);
+        let mut other_enc: Vec<String> = Vec::new();
+        for e in &t.encodes_seen {
+            if !e.app.to_lowercase().contains("obs") && !other_enc.contains(&e.app) {
+                other_enc.push(e.app.clone());
+            }
+        }
+        let causes = crate::alsorunning::causes(&crate::alsorunning::CauseInput {
+            moments: &t.moments,
+            seen: &t.also,
+            streamed: t.streamed,
+            desktop_heard: t.desktop_db.is_some(),
+            other_encoders: other_enc.clone(),
+        });
+        let checks = causes
+            .iter()
+            .filter(|c| c.level == crate::alsorunning::Level::Check)
+            .count();
+        let bad = bullets.iter().find(|b| b.2 == pal().bad).cloned();
+        let warn = bullets.iter().find(|b| b.2 == pal().warn).cloned();
+        let (head, sub): (String, Option<(String, Color32)>) = if let Some(b) = &bad {
+            (
+                "Viewers would notice problems.".into(),
+                Some((format!("Main one: {}", lower_first(&b.0)), pal().bad)),
+            )
+        } else if let Some(w) = &warn {
+            (
+                "Mostly smooth. One thing to watch.".into(),
+                Some((lower_first(&w.0), pal().warn)),
+            )
+        } else if checks > 0 {
+            let n = [
+                "",
+                "One thing",
+                "Two things",
+                "Three things",
+                "Four things",
+                "Five things",
+            ]
+            .get(checks)
+            .copied()
+            .unwrap_or("Some things");
+            (
+                format!(
+                    "Your PC is ready. {n} around it {}.",
+                    if checks == 1 { "isn't" } else { "aren't" }
+                ),
+                None,
+            )
+        } else {
+            ("Your stream and recording would be smooth.".into(), None)
+        };
+        // "Test again with Steam paused" when a download caused trouble.
+        let paused = causes
+            .iter()
+            .find(|c| c.title.contains("download") && c.level == crate::alsorunning::Level::Check)
+            .and_then(|_| {
+                t.also
+                    .iter()
+                    .find(|s| {
+                        s.kind == crate::alsorunning::Kind::Downloader
+                            && s.level == crate::alsorunning::Level::Check
+                    })
+                    .map(|s| s.name.clone())
+            });
+        let mode = if t.quick {
+            "Quick check"
+        } else if t.streamed {
+            "Stream and record"
+        } else {
+            "Record only"
+        };
+        let open = crate::alsorunning::open_names(&t.also);
+        let (imp, opt) = self.open_counts();
+        theme::hero_card(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    ui.set_max_width((ui.available_width() - 320.0).max(320.0));
+                    ui.label(theme::caps("Test finished", 12.0, pal().accent));
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(&head)
+                                .size(26.0)
+                                .family(theme::title_family())
+                                .strong(),
+                        )
+                        .wrap(),
+                    );
+                    if let Some((s, c)) = &sub {
+                        ui.add(egui::Label::new(RichText::new(s).size(14.0).color(*c)).wrap());
+                    }
+                    ui.add_space(4.0);
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing.x = 6.0;
+                        let chip = |ui: &mut Ui, s: &str| {
+                            egui::Frame::NONE
+                                .stroke(egui::Stroke::new(1.0, pal().border))
+                                .corner_radius(egui::CornerRadius::same(99))
+                                .inner_margin(egui::Margin::symmetric(10, 4))
+                                .show(ui, |ui| {
+                                    ui.label(RichText::new(s).size(12.0).color(pal().text_soft));
+                                });
+                        };
+                        chip(ui, mode);
+                        chip(ui, &crate::streamwatch::fmt_t(t.seconds));
+                        if let Some(g) = t.game_running.clone().or_else(|| t.game_guess.clone()) {
+                            chip(ui, &g);
+                        }
+                        if !open.is_empty() {
+                            chip(ui, &format!("Tested with {open} open"));
+                        }
+                    });
+                });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
+                        let again = match &paused {
+                            Some(n) => format!("Test again with {n} paused"),
+                            None => "Test again".to_string(),
+                        };
+                        // Fixes made since this test: measuring them comes first.
+                        let check_changes = !self.fixed.is_empty() && self.compare.is_none();
+                        if check_changes {
+                            if theme::glow_button(ui, "Check my changes").clicked() {
+                                action = Some("check");
+                            }
+                        } else if theme::glow_button(ui, &again).clicked() {
+                            action = Some("again");
+                        }
+                        ui.add_space(4.0);
+                        let (label, act) = if check_changes {
+                            (again.as_str(), "again")
+                        } else if imp + opt > 0 {
+                            ("See all fixes", "fixes")
+                        } else {
+                            ("Ready to go live", "to4")
+                        };
+                        if theme::secondary(ui, label).clicked() {
+                            action = Some(act);
+                        }
+                    });
+                });
+            });
+        });
+        ui.add_space(14.0);
+        two_cols(ui, 0.62, |ui, col| {
+            if col == 0 {
                 ui.label(
-                    RichText::new(format!(
-                        "{} · {}m {:02}s",
-                        t.game_running
-                            .clone()
-                            .or_else(|| t.game_guess.clone())
-                            .unwrap_or_else(|| "No game running".into()),
-                        (t.seconds as u32) / 60,
-                        (t.seconds as u32) % 60
-                    ))
-                    .size(14.0)
-                    .color(pal().muted),
+                    RichText::new("What else affected the test")
+                        .size(16.0)
+                        .strong(),
                 );
-                let bullets = self.test_summary(&t);
-                // Verdict first.
-                let bad: Vec<&(String, String, Color32)> =
-                    bullets.iter().filter(|b| b.2 == pal().bad).collect();
-                let warn: Vec<&(String, String, Color32)> =
-                    bullets.iter().filter(|b| b.2 == pal().warn).collect();
-                let (verdict, col) = if let Some(b) = bad.first() {
-                    (
-                        format!(
-                            "Viewers would notice problems. Main one: {}",
-                            lower_first(&b.0)
-                        ),
-                        pal().bad,
-                    )
-                } else if let Some(w) = warn.first() {
-                    (
-                        format!(
-                            "Your stream and recording would mostly be smooth. One thing to watch: {}",
-                            lower_first(&w.0)
-                        ),
-                        pal().warn,
-                    )
-                } else {
-                    (
-                        "Your stream and recording would be smooth.".to_string(),
-                        pal().success,
-                    )
-                };
-                ui.label(RichText::new(verdict).size(16.0).strong().color(col));
-                let (imp, opt) = self.open_counts();
+                ui.add_space(2.0);
+                let fine: Vec<&crate::alsorunning::Cause> = causes
+                    .iter()
+                    .filter(|c| c.level == crate::alsorunning::Level::Fine)
+                    .collect();
+                for c in causes
+                    .iter()
+                    .filter(|c| c.level == crate::alsorunning::Level::Check)
+                {
+                    cause_card(ui, c);
+                    ui.add_space(6.0);
+                }
+                if !fine.is_empty() {
+                    theme::card(ui, |ui| {
+                        for c in fine {
+                            check_line(ui, true, &c.title);
+                        }
+                    });
+                }
+                if t.also.is_empty() && t.moments.is_empty() {
+                    theme::small(
+                        ui,
+                        "This test was made before Preflight looked at other programs. Test again to see what else affects it.",
+                    );
+                }
+                ui.add_space(8.0);
                 if imp + opt > 0 {
                     ui.label(
                         RichText::new(format!(
@@ -891,450 +1223,617 @@ impl App {
                         }
                     });
                 }
-                ui.horizontal(|ui| {
-                    if theme::secondary(ui, "See your setup").clicked() {
-                        action = Some("results");
-                    }
-                    let again = match self.st.last_test.as_str() {
-                        "quick" => "Test again (quick check)",
-                        "stream_record" => "Test again (stream + record)",
-                        _ => "Test again",
-                    };
-                    if theme::secondary(ui, again).clicked() {
-                        action = Some("again");
-                    }
-                });
-                return;
-            }
-            // Which test? Remembered for next time.
-            let separate_gpu_rec = self
-                .obs
-                .as_ref()
-                .map(|o| {
-                    o.recording_uses_stream_settings == Some(false)
-                        && !o.rec_encoder_kind.is_empty()
-                        && !o.rec_encoder_kind.contains("CPU")
-                })
-                .unwrap_or(false);
-            let kind = if self.quick_next {
-                "quick"
-            } else if self.show_bw_help {
-                "stream_record"
             } else {
-                "full"
-            };
-            let mut chosen: Option<&str> = None;
-            let (kname, kdesc) = match kind {
-                "quick" if self.test.is_none() => {
-                    ("Quick test", "about 1 minute · picked for your first test")
-                }
-                "quick" => (
-                    "Quick check",
-                    "about 1 minute · compares with your last test",
-                ),
-                "stream_record" => (
-                    "Stream + record",
-                    "about 2 minutes · measures both together",
-                ),
-                _ => ("Full test", "about 2 minutes · recommended"),
-            };
-            if !self.test_choice_open {
-                // The choice, folded to one line.
-                egui::Frame::NONE
-                    .fill(alpha(pal().accent, 14))
-                    .stroke(egui::Stroke::new(1.0, alpha(pal().accent, 70)))
-                    .corner_radius(egui::CornerRadius::same(10))
-                    .inner_margin(egui::Margin::symmetric(14, 8))
-                    .show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        ui.horizontal(|ui| {
-                            ui.label(theme::caps("Test", 12.0, pal().muted));
-                            ui.label(RichText::new(kname).strong());
-                            ui.label(RichText::new(format!("· {kdesc}")).color(pal().muted));
-                            ui.with_layout(
-                                egui::Layout::right_to_left(egui::Align::Center),
-                                |ui| {
-                                    if small_btn(ui, "Change").clicked() {
-                                        self.test_choice_open = true;
-                                    }
-                                },
-                            );
+                self.test_numbers(ui, &t, &other_enc, &mut action);
+            }
+        });
+        (action, rec_act)
+    }
+
+    /// The right-hand card after a test: upload when it streamed, else the PC.
+    fn test_numbers(
+        &mut self,
+        ui: &mut Ui,
+        t: &TestResult,
+        other_enc: &[String],
+        action: &mut Option<&'static str>,
+    ) {
+        let users = if other_enc.is_empty() {
+            "1 (OBS)".to_string()
+        } else {
+            format!("{} (OBS, {})", other_enc.len() + 1, other_enc.join(", "))
+        };
+        let skipped_pct = if t.output_total > 0 {
+            t.output_skipped as f32 * 100.0 / t.output_total as f32
+        } else {
+            0.0
+        };
+        theme::card(ui, |ui| {
+            if t.streamed {
+                ui.label(RichText::new("Upload during the test").size(16.0).strong());
+                let series: Vec<f32> = t
+                    .moments
+                    .iter()
+                    .map(|m| m.obs_tx_kbps as f32)
+                    .filter(|v| *v > 0.0)
+                    .collect();
+                if series.len() > 2 {
+                    egui::Frame::NONE
+                        .fill(pal().inset)
+                        .corner_radius(egui::CornerRadius::same(8))
+                        .inner_margin(egui::Margin::symmetric(12, 10))
+                        .show(ui, |ui| {
+                            let w = ui.available_width();
+                            theme::sparkline(ui, &series, w, 60.0, pal().accent);
                         });
-                    });
-            } else {
-                ui.label(RichText::new("Which test?").strong());
-                ui.columns(3, |cols| {
-                let tiles = [
-                    ("full", "Full test · 2 min", if separate_gpu_rec { "Measures your recording. Pick stream + record to include your stream too." } else { "Measures your stream settings while you play. Recommended." }),
-                    ("stream_record", "Stream + record · 2 min", if separate_gpu_rec { "Recommended for you: you record with its own encoder, so this measures your real load." } else { "For when you stream and record at the same time (Twitch test mode)." }),
-                    ("quick", "Quick test · 1 min", "Shorter: enough for a first look, or to compare after a change."),
-                ];
-                for (i, (id, name, desc)) in tiles.into_iter().enumerate() {
-                    if choice_tile(&mut cols[i], kind == id, name, desc) {
-                        chosen = Some(id);
-                    }
                 }
-            });
-            }
-            // So the player hears about it in the game.
-            ui.horizontal_wrapped(|ui| {
-                let mut ch = ui
-                    .checkbox(&mut self.st.notify_test_done, "Notify me when it's done")
-                    .changed();
-                ch |= ui
-                    .checkbox(&mut self.st.notify_sound, "Play a sound too")
-                    .changed();
-                if ch {
-                    self.st.save();
-                }
-            });
-            if let Some(id) = chosen {
-                self.test_choice_open = false;
-                self.quick_next = id == "quick";
-                self.show_bw_help = id == "stream_record";
-                self.st.last_test = id.to_string();
-                self.st.save();
-                // The watcher was started for the old choice: restart it so
-                // the test length matches.
-                if let Some(h) = &self.test_handle
-                    && !matches!(h.phase(), Phase::Measuring)
-                {
-                    h.stop.store(true, std::sync::atomic::Ordering::Relaxed);
-                    self.test_handle = None;
-                    self.watch_retry_at = 0.0;
-                }
-            }
-            ui.add_space(6.0);
-            // One checklist that ticks itself as Preflight sees each thing happen.
-            let connected = self.obs.as_ref().map(|o| o.connected).unwrap_or(false);
-            let (rec_on, stream_on) = self
-                .test_handle
-                .as_ref()
-                .and_then(|h| h.state.lock().ok().map(|s| (s.rec_active, s.stream_active)))
-                .unwrap_or((false, false));
-            let waiting = matches!(phase, Some(Phase::WaitingForRecord));
-            let platforms: Vec<String> = if self.st.platforms.is_empty() {
-                vec![self.st.platform.name().to_string()]
-            } else {
-                self.st.platforms.clone()
-            };
-            let game_running = self
-                .games
-                .iter()
-                .find(|g| g.running)
-                .map(|g| g.name.clone());
-            ui.add_space(2.0);
-            // OBS
-            let obs_line = "OBS is connected".to_string();
-            if connected {
-                tick_row(
+                let avg = if series.is_empty() {
+                    None
+                } else {
+                    Some(series.iter().sum::<f32>() / series.len() as f32)
+                };
+                let (dropped, total) = t
+                    .outputs
+                    .iter()
+                    .filter(|o| o.label == "Stream")
+                    .fold((0u64, 0u64), |a, o| (a.0 + o.dropped, a.1 + o.total));
+                let dpct = if total > 0 {
+                    dropped as f32 * 100.0 / total as f32
+                } else {
+                    0.0
+                };
+                stat_grid(
                     ui,
-                    Tick::Done,
-                    &obs_line,
-                    &format!(
-                        "OBS {}",
-                        self.obs
-                            .as_ref()
-                            .map(|o| o.obs_version.clone())
-                            .unwrap_or_default()
-                    ),
-                    |_| {},
+                    &[
+                        (
+                            "OBS upload",
+                            avg.map(|a| format!("{:.1} Mbps", a / 1000.0))
+                                .unwrap_or_else(|| "–".into()),
+                            false,
+                        ),
+                        ("Dropped", format!("{dropped} · {dpct:.1}%"), dpct >= 0.1),
+                        ("Skipped", t.output_skipped.to_string(), skipped_pct >= 0.1),
+                        ("Encoder users", users.clone(), !other_enc.is_empty()),
+                    ],
                 );
             } else {
-                let e = self.obs_error.clone().unwrap_or_else(|| {
-                    "Open OBS with its WebSocket server on. Preflight connects by itself.".into()
-                });
-                let (l, a) = err_action(&e).unwrap_or(("Show me how", NextAct::ObsHelp));
-                tick_row(ui, Tick::Watch, &obs_line, &e, |ui| {
-                    if outlined(ui, l).clicked() {
-                        self.pending_act = Some(a);
+                ui.label(RichText::new("This test").size(16.0).strong());
+                stat_grid(
+                    ui,
+                    &[
+                        (
+                            if t.gpu_avg.is_some() {
+                                "GPU average"
+                            } else {
+                                "CPU average"
+                            },
+                            t.gpu_avg
+                                .map(|g| format!("{g:.0}%"))
+                                .unwrap_or_else(|| format!("{:.0}%", t.cpu_avg)),
+                            t.gpu_avg.unwrap_or(0.0) >= 92.0,
+                        ),
+                        ("Skipped", format!("{skipped_pct:.1}%"), skipped_pct >= 0.1),
+                        (
+                            "Game FPS",
+                            t.game_fps
+                                .map(|f| format!("{f:.0}"))
+                                .unwrap_or_else(|| "–".into()),
+                            false,
+                        ),
+                        ("Encoder users", users.clone(), !other_enc.is_empty()),
+                    ],
+                );
+                ui.add_space(4.0);
+                theme::small(ui, "A record-only test doesn't measure your upload.");
+                if link_small(ui, "Test streaming and recording together") {
+                    *action = Some("stream_record_now");
+                }
+            }
+        });
+    }
+
+    /// Before a test: which test, what to do in OBS, and what else is running.
+    fn test_start(
+        &mut self,
+        ui: &mut Ui,
+        phase: Option<Phase>,
+    ) -> (Option<&'static str>, Option<(String, String)>) {
+        let mut action: Option<&'static str> = None;
+        let mut rec_act: Option<(String, String)> = None;
+        let elapsed = self
+            .test_handle
+            .as_ref()
+            .and_then(|h| h.state.lock().ok().map(|s| s.elapsed))
+            .unwrap_or(0.0);
+        let mut chosen: Option<&str> = None;
+        two_cols(ui, 0.6, |ui, col| {
+            if col == 1 {
+                self.ui_also_running(ui);
+                return;
+            }
+            theme::hero_card(ui, |ui| {
+                ui.label(theme::caps("Start a test", 12.0, pal().accent));
+                ui.label(
+                    RichText::new("How do you want to test?")
+                        .size(26.0)
+                        .family(theme::title_family())
+                        .strong(),
+                );
+                ui.label(
+                    RichText::new(if self.quick_next {
+                        "About 1 minute while you play. You can change this every time."
+                    } else {
+                        "About 2 minutes while you play. You can change this every time."
+                    })
+                    .size(14.0)
+                    .color(pal().text_soft),
+                );
+                ui.add_space(8.0);
+                let stream = self.show_bw_help;
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
+                    let gap = 12.0;
+                    ui.spacing_mut().item_spacing.x = gap;
+                    let w = ((ui.available_width() - gap) / 2.0).max(160.0);
+                    if mode_tile(
+                        ui,
+                        w,
+                        !stream,
+                        "Record only",
+                        "Private: nobody sees it.",
+                        "Checks your game, the encoder and your PC. Doesn't test your upload.",
+                    ) {
+                        chosen = Some(if self.quick_next { "quick" } else { "full" });
+                    }
+                    if mode_tile(
+                        ui,
+                        w,
+                        stream,
+                        "Stream and record",
+                        "Viewers don't see it.",
+                        "Also tests your upload and dropped frames. Twitch uses bandwidth-test mode; YouTube an unlisted stream.",
+                    ) {
+                        chosen = Some("stream_record");
                     }
                 });
-            }
-            // Game
-            let gl = "Start your game".to_string();
-            match &game_running {
-                Some(g) => tick_row(
-                    ui,
-                    Tick::Done,
-                    &gl,
-                    &format!("{g} · get into real gameplay"),
-                    |_| {},
-                ),
-                None => tick_row(ui, Tick::Watch, &gl, "Any game works", |_| {}),
-            }
-            // Recording must match the stream (normal test only).
-            let o = self.obs.clone();
-            if !self.show_bw_help
-                && let Some(false) = o.as_ref().and_then(|o| o.recording_uses_stream_settings)
-            {
-                let own_gpu = o
+                let platforms: Vec<String> = if self.st.platforms.is_empty() {
+                    vec![self.st.platform.name().to_string()]
+                } else {
+                    self.st.platforms.clone()
+                };
+                if stream && platforms.iter().any(|p| p == "Twitch") {
+                    ui.add_space(6.0);
+                    egui::Frame::NONE
+                        .fill(pal().inset)
+                        .stroke(egui::Stroke::new(1.0, pal().border))
+                        .corner_radius(egui::CornerRadius::same(10))
+                        .inner_margin(egui::Margin::symmetric(14, 10))
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.horizontal_wrapped(|ui| {
+                                ui.label(theme::icon(crate::icons::INFO, 14.0).color(pal().info));
+                                ui.label(
+                                    RichText::new("Preflight shows where to turn on Twitch's bandwidth test in OBS, and reminds you to turn it off before you go live for real.")
+                                        .color(pal().text_soft),
+                                );
+                            });
+                        });
+                }
+                ui.add_space(6.0);
+                ui.horizontal_wrapped(|ui| {
+                    if ui
+                        .checkbox(&mut self.st.remember_test, "Remember my choice")
+                        .changed()
+                    {
+                        if !self.st.remember_test {
+                            self.st.last_test = "full".into();
+                        }
+                        self.st.save();
+                    }
+                    let mut quick = self.quick_next;
+                    if ui
+                        .checkbox(&mut quick, "Quick check (1 minute, record only)")
+                        .changed()
+                    {
+                        chosen = Some(if quick { "quick" } else { "full" });
+                    }
+                });
+                // So the player hears about it in the game.
+                ui.horizontal_wrapped(|ui| {
+                    let mut ch = ui
+                        .checkbox(&mut self.st.notify_test_done, "Notify me when it's done")
+                        .changed();
+                    ch |= ui
+                        .checkbox(&mut self.st.notify_sound, "Play a sound too")
+                        .changed();
+                    if ch {
+                        self.st.save();
+                    }
+                });
+                ui.add_space(8.0);
+                ui.label(RichText::new("Then, in OBS").size(15.0).strong());
+                // One checklist that ticks itself as Preflight sees each thing happen.
+                let connected = self.obs.as_ref().map(|o| o.connected).unwrap_or(false);
+                let (rec_on, stream_on) = self
+                    .test_handle
                     .as_ref()
-                    .map(|o| !o.rec_encoder_kind.is_empty() && !o.rec_encoder_kind.contains("CPU"))
-                    .unwrap_or(false);
-                if own_gpu {
+                    .and_then(|h| h.state.lock().ok().map(|s| (s.rec_active, s.stream_active)))
+                    .unwrap_or((false, false));
+                let waiting = matches!(phase, Some(Phase::WaitingForRecord));
+                let platforms: Vec<String> = if self.st.platforms.is_empty() {
+                    vec![self.st.platform.name().to_string()]
+                } else {
+                    self.st.platforms.clone()
+                };
+                let game_running = self
+                    .games
+                    .iter()
+                    .find(|g| g.running)
+                    .map(|g| g.name.clone());
+                ui.add_space(2.0);
+                // OBS
+                let obs_line = "OBS is connected".to_string();
+                if connected {
                     tick_row(
                         ui,
-                        Tick::Info,
-                        "You record with its own encoder",
-                        "A normal test measures only the recording. Stream + record measures your real load.",
-                        |ui| {
-                            if outlined(ui, "Use stream + record").clicked() {
-                                self.show_bw_help = true;
-                                self.st.last_test = "stream_record".into();
-                                self.st.save();
-                            }
-                        },
+                        Tick::Done,
+                        &obs_line,
+                        &format!(
+                            "OBS {}",
+                            self.obs
+                                .as_ref()
+                                .map(|o| o.obs_version.clone())
+                                .unwrap_or_default()
+                        ),
+                        |_| {},
                     );
                 } else {
-                    let adv = o
+                    let e = self.obs_error.clone().unwrap_or_else(|| {
+                        "Open OBS with its WebSocket server on. Preflight connects by itself."
+                            .into()
+                    });
+                    let (l, a) = err_action(&e).unwrap_or(("Show me how", NextAct::ObsHelp));
+                    tick_row(ui, Tick::Watch, &obs_line, &e, |ui| {
+                        if outlined(ui, l).clicked() {
+                            self.pending_act = Some(a);
+                        }
+                    });
+                }
+                // Game
+                let gl = "Start your game".to_string();
+                match &game_running {
+                    Some(g) => tick_row(
+                        ui,
+                        Tick::Done,
+                        &gl,
+                        &format!("{g} · get into real gameplay"),
+                        |_| {},
+                    ),
+                    None => tick_row(ui, Tick::Watch, &gl, "Any game works", |_| {}),
+                }
+                // Recording must match the stream (normal test only).
+                let o = self.obs.clone();
+                if !self.show_bw_help
+                    && let Some(false) = o.as_ref().and_then(|o| o.recording_uses_stream_settings)
+                {
+                    let own_gpu = o
                         .as_ref()
-                        .map(|o| o.output_mode.eq_ignore_ascii_case("advanced"))
+                        .map(|o| {
+                            !o.rec_encoder_kind.is_empty() && !o.rec_encoder_kind.contains("CPU")
+                        })
                         .unwrap_or(false);
+                    if own_gpu {
+                        tick_row(
+                            ui,
+                            Tick::Info,
+                            "You record with its own encoder",
+                            "A normal test measures only the recording. Stream + record measures your real load.",
+                            |ui| {
+                                if outlined(ui, "Use stream + record").clicked() {
+                                    self.show_bw_help = true;
+                                    self.st.last_test = "stream_record".into();
+                                    self.st.save();
+                                }
+                            },
+                        );
+                    } else {
+                        let adv = o
+                            .as_ref()
+                            .map(|o| o.output_mode.eq_ignore_ascii_case("advanced"))
+                            .unwrap_or(false);
+                        tick_row(
+                            ui,
+                            Tick::Warn,
+                            "Fix first: recording doesn't use your stream settings",
+                            if adv {
+                                "OBS › Settings › Output › Recording › Video Encoder › (Use stream encoder)."
+                            } else {
+                                "OBS › Settings › Output › Recording Quality › Same as stream."
+                            },
+                            |_| {},
+                        );
+                    }
+                }
+                if self.show_bw_help {
+                    // Test mode for each platform: the one step done by hand.
+                    for p in &platforms {
+                        let ok = self.private_ok.contains(p)
+                            || (p == "Twitch" && self.st.bandwidth_test_pending);
+                        let st = if ok { Tick::Done } else { Tick::Wait };
+                        match p.as_str() {
+                            "Twitch" => {
+                                tick_row(
+                                    ui,
+                                    st,
+                                    "Twitch test mode: add ?bandwidthtest=true to the end of your stream key",
+                                    "In OBS › Settings › Stream. Viewers won't see the test stream.",
+                                    |ui| {
+                                        if outlined(ui, "Copy").clicked() {
+                                            ui.ctx().copy_text("?bandwidthtest=true".into());
+                                            action = Some("bw_copied");
+                                        }
+                                        if !ok && outlined(ui, "I added it").clicked() {
+                                            action = Some("bw_added");
+                                        }
+                                    },
+                                );
+                            }
+                            "YouTube" => {
+                                tick_row(
+                                    ui,
+                                    st,
+                                    "YouTube test mode: set the stream to Unlisted",
+                                    "YouTube Studio › Create › Go live, then use that stream's key.",
+                                    |ui| {
+                                        if !ok && outlined(ui, "It's Unlisted").clicked() {
+                                            self.private_ok.insert("YouTube".into());
+                                        }
+                                    },
+                                );
+                            }
+                            other => {
+                                let other = other.to_string();
+                                tick_row(
+                                    ui,
+                                    st,
+                                    &format!("{other} has no hidden test mode"),
+                                    "This test would go out to your viewers.",
+                                    |ui| {
+                                        if !ok {
+                                            if outlined(ui, "Measure my next real stream").clicked()
+                                            {
+                                                action = Some("measure_next_stream");
+                                            }
+                                            if outlined(ui, "Test live anyway").clicked() {
+                                                self.private_ok.insert(other.clone());
+                                            }
+                                        }
+                                    },
+                                );
+                            }
+                        }
+                    }
+                    let sl = "Start streaming in OBS".to_string();
                     tick_row(
                         ui,
-                        Tick::Warn,
-                        "Fix first: recording doesn't use your stream settings",
-                        if adv {
-                            "OBS › Settings › Output › Recording › Video Encoder › (Use stream encoder)."
+                        if stream_on {
+                            Tick::Done
+                        } else if connected && waiting {
+                            Tick::Watch
                         } else {
-                            "OBS › Settings › Output › Recording Quality › Same as stream."
+                            Tick::Wait
                         },
+                        &sl,
+                        "",
                         |_| {},
                     );
                 }
-            }
-            if self.show_bw_help {
-                // Test mode for each platform: the one step done by hand.
-                for p in &platforms {
-                    let ok = self.private_ok.contains(p)
-                        || (p == "Twitch" && self.st.bandwidth_test_pending);
-                    let st = if ok { Tick::Done } else { Tick::Wait };
-                    match p.as_str() {
-                        "Twitch" => {
-                            tick_row(
-                                ui,
-                                st,
-                                "Twitch test mode: add ?bandwidthtest=true to the end of your stream key",
-                                "In OBS › Settings › Stream. Viewers won't see the test stream.",
-                                |ui| {
-                                    if outlined(ui, "Copy").clicked() {
-                                        ui.ctx().copy_text("?bandwidthtest=true".into());
-                                        action = Some("bw_copied");
-                                    }
-                                    if !ok && outlined(ui, "I added it").clicked() {
-                                        action = Some("bw_added");
-                                    }
-                                },
-                            );
-                        }
-                        "YouTube" => {
-                            tick_row(
-                                ui,
-                                st,
-                                "YouTube test mode: set the stream to Unlisted",
-                                "YouTube Studio › Create › Go live, then use that stream's key.",
-                                |ui| {
-                                    if !ok && outlined(ui, "It's Unlisted").clicked() {
-                                        self.private_ok.insert("YouTube".into());
-                                    }
-                                },
-                            );
-                        }
-                        other => {
-                            let other = other.to_string();
-                            tick_row(
-                                ui,
-                                st,
-                                &format!("{other} has no hidden test mode"),
-                                "This test would go out to your viewers.",
-                                |ui| {
-                                    if !ok {
-                                        if outlined(ui, "Measure my next real stream").clicked() {
-                                            action = Some("measure_next_stream");
-                                        }
-                                        if outlined(ui, "Test live anyway").clicked() {
-                                            self.private_ok.insert(other.clone());
-                                        }
-                                    }
-                                },
-                            );
-                        }
-                    }
-                }
-                let sl = "Start streaming in OBS".to_string();
+                let rl = "Press Record in OBS".to_string();
                 tick_row(
                     ui,
-                    if stream_on {
+                    if rec_on {
                         Tick::Done
                     } else if connected && waiting {
                         Tick::Watch
                     } else {
                         Tick::Wait
                     },
-                    &sl,
-                    "",
+                    &rl,
+                    if self.show_bw_help {
+                        "Measuring starts when both are running"
+                    } else {
+                        "Your usual settings are fine"
+                    },
                     |_| {},
                 );
-            }
-            let rl = "Press Record in OBS".to_string();
-            tick_row(
-                ui,
-                if rec_on {
-                    Tick::Done
-                } else if connected && waiting {
-                    Tick::Watch
-                } else {
-                    Tick::Wait
-                },
-                &rl,
-                if self.show_bw_help {
-                    "Measuring starts when both are running"
-                } else {
-                    "Your usual settings are fine"
-                },
-                |_| {},
-            );
-            if waiting && elapsed > 20.0 && !rec_on {
-                ui.label(RichText::new("Still waiting. Check that OBS shows a red Record button and a running timer.").size(12.0).color(pal().warn));
-            }
-            if self.show_bw_help && platforms.iter().any(|p| p == "Twitch") {
-                theme::small(
-                    ui,
-                    "Afterwards, remove ?bandwidthtest=true again, or your next stream won't reach viewers. Preflight keeps reminding you until you confirm.",
-                );
-            }
-            ui.add_space(6.0);
-            // What happened last time in this game (results are remembered per game).
-            if let Some(g) = self.games.iter().find(|g| g.running)
-                && let Some(m) = self.st.game_memory.get(&g.name)
-            {
-                let when = crate::util::fmt_local(m.time);
-                theme::inset(ui, |ui| {
-                    ui.label(RichText::new(format!("Last time in {} ({when})", g.name)).strong());
-                    ui.label(
-                        RichText::new(format!(
-                            "Smoothness {} · Setup {}. {}",
-                            m.smoothness, m.setup, m.verdict
-                        ))
-                        .color(pal().text_soft),
+                if waiting && elapsed > 20.0 && !rec_on {
+                    ui.label(RichText::new("Still waiting. Check that OBS shows a red Record button and a running timer.").size(12.0).color(pal().warn));
+                }
+                if self.show_bw_help && platforms.iter().any(|p| p == "Twitch") {
+                    theme::small(
+                        ui,
+                        "Afterwards, remove ?bandwidthtest=true again, or your next stream won't reach viewers. Preflight keeps reminding you until you confirm.",
                     );
-                    if !m.open.is_empty() {
+                }
+                ui.add_space(6.0);
+                // What happened last time in this game (results are remembered per game).
+                if let Some(g) = self.games.iter().find(|g| g.running)
+                    && let Some(m) = self.st.game_memory.get(&g.name)
+                {
+                    let when = crate::util::fmt_local(m.time);
+                    theme::inset(ui, |ui| {
+                        ui.label(
+                            RichText::new(format!("Last time in {} ({when})", g.name)).strong(),
+                        );
+                        ui.label(
+                            RichText::new(format!(
+                                "Smoothness {} · Setup {}. {}",
+                                m.smoothness, m.setup, m.verdict
+                            ))
+                            .color(pal().text_soft),
+                        );
+                        if !m.open.is_empty() {
+                            theme::small(
+                                ui,
+                                format!(
+                                    "Still open then: {}",
+                                    m.open
+                                        .iter()
+                                        .take(3)
+                                        .cloned()
+                                        .collect::<Vec<_>>()
+                                        .join("; ")
+                                ),
+                            );
+                        }
+                    });
+                }
+                // Before another test: offer to delete the last test recording.
+                if !matches!(phase, Some(Phase::Measuring))
+                    && let Some(rec) = self
+                        .st
+                        .pending_recordings
+                        .iter()
+                        .max_by_key(|r| r.created)
+                        .cloned()
+                {
+                    rec_act =
+                        self.recording_row(ui, &rec, "Your last test recording is still saved:");
+                }
+                if self.quick_next {
+                    // Did the game save the change? And test the same spot.
+                    if let Some(prev) = self.prev_test.as_ref().map(|p| p.0.clone())
+                        && let Some(g) = prev.game_running.clone()
+                    {
+                        let now_saved = self.game_file_saved(&g);
+                        let game_fix = self
+                            .fixed
+                            .iter()
+                            .any(|f| analysis::place_of(f) == analysis::Place::Game);
+                        if game_fix
+                            && prev.settings_saved.is_some()
+                            && now_saved == prev.settings_saved
+                        {
+                            status_row(
+                                ui,
+                                Status::Warn,
+                                "Not saved",
+                                &format!("{g} hasn't saved any change since your last test"),
+                                "If you changed something in the game, press Apply (or leave its settings menu) so it saves, then test.",
+                            );
+                        }
                         theme::small(
                             ui,
                             format!(
-                                "Still open then: {}",
-                                m.open
-                                    .iter()
-                                    .take(3)
-                                    .cloned()
-                                    .collect::<Vec<_>>()
-                                    .join("; ")
+                                "For a fair before/after, play the same part of {g} as last time."
                             ),
                         );
                     }
+                }
+                ui.add_space(6.0);
+                if theme::secondary(ui, "Test without OBS")
+                    .on_hover_text("Measures your PC for 2 minutes, without OBS")
+                    .clicked()
+                {
+                    action = Some("system");
+                }
+            });
+        });
+        if let Some(id) = chosen {
+            self.quick_next = id == "quick";
+            self.show_bw_help = id == "stream_record";
+            self.st.last_test = if self.st.remember_test { id } else { "full" }.to_string();
+            self.st.save();
+            // The watcher was started for the old choice: restart it so
+            // the test length matches.
+            if let Some(h) = &self.test_handle
+                && !matches!(h.phase(), Phase::Measuring)
+            {
+                h.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+                self.test_handle = None;
+                self.watch_retry_at = 0.0;
+            }
+        }
+        (action, rec_act)
+    }
+
+    /// The "Also running" card before a test. Program names only.
+    pub(super) fn ui_also_running(&mut self, ui: &mut Ui) {
+        let list = self.also_now.clone();
+        theme::card(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Also running").size(16.0).strong());
+                let n = list
+                    .iter()
+                    .filter(|s| s.level == crate::alsorunning::Level::Check)
+                    .count();
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(
+                        RichText::new(match n {
+                            0 if list.is_empty() => String::new(),
+                            0 => "All fine".into(),
+                            n => format!("{n} to look at"),
+                        })
+                        .size(12.0)
+                        .color(pal().muted),
+                    );
+                });
+            });
+            if list.is_empty() {
+                ui.separator();
+                ui.label(
+                    RichText::new("Nothing that usually affects a stream.").color(pal().text_soft),
+                );
+            }
+            for s in &list {
+                ui.separator();
+                let check = s.level == crate::alsorunning::Level::Check;
+                let col = if check { pal().warn } else { pal().success };
+                ui.horizontal(|ui| {
+                    let (d, _) =
+                        ui.allocate_exact_size(Vec2::new(14.0, 18.0), egui::Sense::hover());
+                    ui.painter().circle_filled(d.center(), 4.0, col);
+                    ui.vertical(|ui| {
+                        // Rows as tall as their text, not a button's height.
+                        ui.spacing_mut().interact_size.y = 18.0;
+                        ui.spacing_mut().item_spacing.y = 3.0;
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new(&s.name).color(pal().text));
+                            // The status on the right, without a layout that
+                            // would stretch the row's height.
+                            let st = RichText::new(&s.status).monospace().size(12.0).color(col);
+                            let w = ui
+                                .painter()
+                                .layout_no_wrap(
+                                    s.status.clone(),
+                                    egui::FontId::monospace(12.0),
+                                    col,
+                                )
+                                .size()
+                                .x;
+                            let rest = ui.available_width() - w - ui.spacing().item_spacing.x;
+                            if rest > 0.0 {
+                                ui.add_space(rest);
+                            }
+                            ui.label(st);
+                        });
+                        let why = crate::alsorunning::explain(s);
+                        if !why.is_empty() {
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(why).size(13.0).color(pal().text_soft),
+                                )
+                                .wrap(),
+                            );
+                        }
+                    });
                 });
             }
-            // Before another test: offer to delete the last test recording.
-            if !matches!(phase, Some(Phase::Measuring))
-                && let Some(rec) = self
-                    .st
-                    .pending_recordings
-                    .iter()
-                    .max_by_key(|r| r.created)
-                    .cloned()
-            {
-                rec_act = self.recording_row(ui, &rec, "Your last test recording is still saved:");
-            }
-            if self.quick_next {
-                // Did the game save the change? And test the same spot.
-                if let Some(prev) = self.prev_test.as_ref().map(|p| p.0.clone())
-                    && let Some(g) = prev.game_running.clone()
-                {
-                    let now_saved = self.game_file_saved(&g);
-                    let game_fix = self
-                        .fixed
-                        .iter()
-                        .any(|f| analysis::place_of(f) == analysis::Place::Game);
-                    if game_fix && prev.settings_saved.is_some() && now_saved == prev.settings_saved
-                    {
-                        status_row(
-                            ui,
-                            Status::Warn,
-                            "Not saved",
-                            &format!("{g} hasn't saved any change since your last test"),
-                            "If you changed something in the game, press Apply (or leave its settings menu) so it saves, then test.",
-                        );
-                    }
-                    theme::small(
-                        ui,
-                        format!("For a fair before/after, play the same part of {g} as last time."),
-                    );
-                }
-            }
-            ui.add_space(6.0);
-            if theme::secondary(ui, "Test without OBS")
-                .on_hover_text("Measures your PC for 2 minutes, without OBS")
-                .clicked()
-            {
-                action = Some("system");
-            }
+            ui.separator();
+            theme::small(
+                ui,
+                "Keep open what you'll have open while you stream: the test is more accurate that way. Preflight reads program names only, never window titles.",
+            );
         });
-        self.do_recording_act(ctx, rec_act);
-        match action {
-            Some("stop") => {
-                if let Some(h) = &self.test_handle {
-                    h.stop.store(true, std::sync::atomic::Ordering::Relaxed);
-                }
-            }
-            Some("to3") => self.set_step(3),
-            Some("to4") => self.set_step(4),
-            Some("results") => self.go(Screen::Results),
-            Some("again") => {
-                // The last kind of test the user picked.
-                self.quick_next = self.st.last_test == "quick";
-                self.show_bw_help = self.st.last_test == "stream_record";
-                self.want_new_test = true;
-                self.watch_retry_at = 0.0;
-            }
-            Some("bw_help") => self.show_bw_help = !self.show_bw_help,
-            Some("bw_copied") => self.toast(
-                ctx,
-                "Copied. Paste it at the very end of your stream key in OBS.".to_string(),
-            ),
-            Some("measure_next_stream") => {
-                self.st.measure_next_stream = true;
-                self.st.save();
-                self.show_bw_help = false;
-                self.toast(ctx, "OK. Preflight will measure your stream and recording together during your next real stream.".to_string());
-            }
-            Some("stream_record_now") => {
-                self.show_bw_help = true;
-                self.quick_next = false;
-                self.st.last_test = "stream_record".into();
-                self.st.save();
-                self.want_new_test = true;
-                self.watch_retry_at = 0.0;
-                if let Some(h) = &self.test_handle
-                    && !matches!(h.phase(), Phase::Measuring)
-                {
-                    h.stop.store(true, std::sync::atomic::Ordering::Relaxed);
-                    self.test_handle = None;
-                }
-            }
-            Some("bw_added") => {
-                self.st.bandwidth_test_pending = true;
-                self.st.save();
-                log::info!("User added the Twitch bandwidth-test flag for a stream + record test");
-            }
-            Some("system") => {
-                self.stop_watching_if_idle();
-                self.test_handle = None;
-                self.want_new_test = true;
-                self.start_test(ctx, true);
-            }
-            _ => {}
-        }
     }
 
     pub(super) fn test_summary(&self, t: &TestResult) -> Vec<(String, String, Color32)> {

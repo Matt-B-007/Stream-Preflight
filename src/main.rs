@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod alsorunning;
 mod analysis;
+#[cfg(windows)]
 mod app;
+#[cfg(not(windows))]
+mod appcore;
 mod autoread;
 mod cli;
 mod config;
@@ -12,8 +16,11 @@ mod encoders;
 mod fleet;
 mod gamefps;
 mod games;
+#[cfg(not(windows))]
+mod gui;
 mod hardware;
 mod history;
+#[cfg(windows)]
 mod icons;
 mod install;
 mod instance;
@@ -24,9 +31,11 @@ mod monitors;
 mod network;
 mod obs;
 mod pairing;
+mod palette;
 mod preview;
 mod report;
 mod streamwatch;
+#[cfg(windows)]
 mod theme;
 mod tray;
 mod traymode;
@@ -34,6 +43,7 @@ mod twopc;
 mod uninstall;
 mod update;
 mod util;
+mod waker;
 #[cfg(windows)]
 mod winsys;
 
@@ -178,31 +188,48 @@ fn main() {
     traymode::ask_tray_to_exit();
     // Linux: app menu entry and icon (so KDE/GNOME show the icon), automatically.
     let menu_added = desktop::ensure();
-    // Windows "Installed apps › Uninstall" starts Preflight with --uninstall.
-    let open_uninstall = std::env::args().any(|a| a == "--uninstall");
-    let options = eframe::NativeOptions {
-        viewport: eframe::egui::ViewportBuilder::default()
-            .with_title(util::APP_NAME)
-            .with_app_id("stream-preflight")
-            .with_inner_size([1280.0, 820.0])
-            .with_min_inner_size([900.0, 600.0])
-            .with_icon(std::sync::Arc::new(
-                eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon/icon-256.png"))
+    #[cfg(windows)]
+    {
+        // Windows "Installed apps › Uninstall" starts Preflight with --uninstall.
+        let open_uninstall = std::env::args().any(|a| a == "--uninstall");
+        let options = eframe::NativeOptions {
+            viewport: eframe::egui::ViewportBuilder::default()
+                .with_title(util::APP_NAME)
+                .with_app_id("stream-preflight")
+                .with_inner_size([1280.0, 820.0])
+                .with_min_inner_size([900.0, 600.0])
+                .with_icon(std::sync::Arc::new(
+                    eframe::icon_data::from_png_bytes(include_bytes!(
+                        "../assets/icon/icon-256.png"
+                    ))
                     .unwrap_or_default(),
-            )),
-        ..Default::default()
-    };
-    logger::start_session();
-    if let Err(e) = eframe::run_native(
-        util::APP_NAME,
-        options,
-        Box::new(move |cc| Ok(Box::new(app::App::new(cc, menu_added, open_uninstall)))),
-    ) {
-        log::error!("Window could not start: {e}");
-        eprintln!("Stream Preflight could not open its window: {e}");
-        logger::end_session();
-        log::logger().flush();
-        std::process::exit(1);
+                )),
+            ..Default::default()
+        };
+        logger::start_session();
+        if let Err(e) = eframe::run_native(
+            util::APP_NAME,
+            options,
+            Box::new(move |cc| Ok(Box::new(app::App::new(cc, menu_added, open_uninstall)))),
+        ) {
+            log::error!("Window could not start: {e}");
+            eprintln!("Stream Preflight could not open its window: {e}");
+            logger::end_session();
+            log::logger().flush();
+            std::process::exit(1);
+        }
+    }
+    // Linux: the Kirigami window (QML on Qt 6), with the logic in appcore.
+    #[cfg(not(windows))]
+    {
+        logger::start_session();
+        if let Err(e) = gui::run(menu_added) {
+            log::error!("Window could not start: {e}");
+            eprintln!("Stream Preflight could not open its window: {e}");
+            logger::end_session();
+            log::logger().flush();
+            std::process::exit(1);
+        }
     }
     logger::end_session();
     log::logger().flush();

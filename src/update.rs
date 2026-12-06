@@ -2,7 +2,7 @@
 //! Updates from GitHub Releases (github.com/Matt-B-007/Stream-Preflight).
 //!
 //! A release counts only when it has all three files:
-//!   stream-preflight-linux.gz   the program
+//!   stream-preflight-arch.gz    the program (Windows: stream-preflight-windows.exe.gz)
 //!   SHA256SUMS                  its checksum
 //!   SHA256SUMS.minisig          a minisign signature of SHA256SUMS
 //! Installing checks the signature (either of the two embedded public keys),
@@ -56,7 +56,9 @@ pub fn asset_name() -> &'static str {
     if cfg!(windows) {
         "stream-preflight-windows.exe.gz"
     } else {
-        "stream-preflight-linux.gz"
+        // Built on Arch for the stream-preflight-bin AUR package. (Not named
+        // stream-preflight-linux.gz, so beta.14's self-updater doesn't offer it.)
+        "stream-preflight-arch.gz"
     }
 }
 
@@ -98,6 +100,8 @@ pub fn check(beta: bool) -> Result<UpdateInfo, String> {
 }
 
 /// The newest stable version, even if it's older than this beta ("Switch back to stable").
+// Only the Windows window uses this; Linux installs and updates come from the AUR.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn check_stable() -> Result<UpdateInfo, String> {
     pick(false, true)
 }
@@ -442,7 +446,7 @@ mod tests {
             "assets": files.iter().map(|f| serde_json::json!({"name": f, "browser_download_url": format!("https://x/{tag}/{f}")})).collect::<Vec<_>>()
         })
     }
-    const ALL: [&str; 3] = ["stream-preflight-linux.gz", SUMS, SIG];
+    const ALL: [&str; 3] = ["stream-preflight-arch.gz", SUMS, SIG];
 
     #[test]
     fn embedded_keys_parse() {
@@ -457,7 +461,7 @@ mod tests {
     #[test]
     fn picks_signed_releases_only() {
         let list = serde_json::json!([
-            release("v9.0.0-beta.2", true, &["stream-preflight-linux.gz", SUMS]), // no signature yet
+            release("v9.0.0-beta.2", true, &["stream-preflight-arch.gz", SUMS]), // no signature yet
             release("v9.0.0-beta.1", true, &ALL),
             release("v8.0.0", false, &ALL),
         ]);
@@ -474,7 +478,7 @@ mod tests {
         let s = choose(&list.to_string(), false, false).unwrap();
         assert_eq!((s.latest.as_str(), s.prerelease), ("8.0.0", false));
         // Only unsigned releases: "not ready yet".
-        let only = serde_json::json!([release("v9.0.0", false, &["stream-preflight-linux.gz"])]);
+        let only = serde_json::json!([release("v9.0.0", false, &["stream-preflight-arch.gz"])]);
         assert!(
             choose(&only.to_string(), true, false)
                 .unwrap_err()

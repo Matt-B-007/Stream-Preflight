@@ -17,9 +17,13 @@ jobs:
   release:
     name: Build, sign and publish (draft first)
     runs-on: ubuntu-24.04
+    # Arch Linux, like CI: the program links Arch's Qt 6 and Kirigami, and
+    # it's for the stream-preflight-bin AUR package.
+    container: archlinux:base-devel
     env:
       MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
       GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
       TAG: ${{ github.ref_name }}
     steps:
       - name: Stop if the signing secret is missing
@@ -29,8 +33,14 @@ jobs:
             exit 1
           fi
 
+      - name: Install Arch packages (git, rustup, Qt 6, Kirigami, Python, minisign, GitHub CLI)
+        run: pacman -Syu --noconfirm --needed git rustup qt6-declarative kirigami python minisign github-cli
+
       - name: Get the code
         uses: actions/checkout@v6
+
+      - name: Let git and the GitHub CLI work in the container's checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - name: Install the pinned Rust (rust-toolchain.toml, with rustfmt and clippy)
         run: rustup toolchain install
@@ -38,14 +48,11 @@ jobs:
       - name: Cache Rust builds
         uses: Swatinem/rust-cache@v2
 
-      - name: Install pinned tools (shellcheck 0.11.0, PyYAML 6.0.3, Zig 0.17.1, cargo-zigbuild 0.24.1, minisign)
+      - name: Install pinned check tools (shellcheck 0.11.0, PyYAML 6.0.3)
         run: |
-          python3 -m venv "$RUNNER_TEMP/tools"
-          "$RUNNER_TEMP/tools/bin/pip" install --quiet shellcheck-py==0.11.0.1 pyyaml==6.0.3 ziglang==0.17.1
+          python -m venv "$RUNNER_TEMP/tools"
+          "$RUNNER_TEMP/tools/bin/pip" install --quiet shellcheck-py==0.11.0.1 pyyaml==6.0.3
           echo "$RUNNER_TEMP/tools/bin" >> "$GITHUB_PATH"
-          cargo install cargo-zigbuild --locked --version 0.24.1
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq minisign
 
       - name: Install cargo-deny 0.22.2
         uses: taiki-e/install-action@v2
@@ -58,19 +65,20 @@ jobs:
       - name: Check the tag, Cargo.toml and the changelog agree (scripts/check-release.sh)
         run: sh scripts/check-release.sh "$TAG"
 
-      - name: Build the Linux release (cargo zigbuild, runs on glibc 2.31 and newer)
-        run: cargo zigbuild --release --locked --target x86_64-unknown-linux-gnu.2.31
+      - name: Build the release (cargo build --release --locked)
+        run: cargo build --release --locked
 
       - name: Self-test the release build (--self-test --quick)
-        run: target/x86_64-unknown-linux-gnu/release/stream-preflight --self-test --quick
+        run: target/release/stream-preflight --self-test --quick
 
-      - name: Package (stream-preflight-linux.gz, install.sh, SHA256SUMS)
+      - name: Package (stream-preflight-arch.gz, SHA256SUMS)
+        # Not called stream-preflight-linux.gz: beta.14's self-updater looks
+        # for that name, so it doesn't offer this build (which needs Qt).
         run: |
           mkdir -p dist
-          gzip -9 -n -c target/x86_64-unknown-linux-gnu/release/stream-preflight > dist/stream-preflight-linux.gz
-          cp install.sh dist/install.sh
+          gzip -9 -n -c target/release/stream-preflight > dist/stream-preflight-arch.gz
           cd dist
-          sha256sum stream-preflight-linux.gz install.sh > SHA256SUMS
+          sha256sum stream-preflight-arch.gz > SHA256SUMS
           cat SHA256SUMS
 
       - name: Sign SHA256SUMS (minisign)
@@ -91,7 +99,7 @@ jobs:
         if: ${{ !github.event.repository.private }}
         uses: actions/attest-build-provenance@v4
         with:
-          subject-path: dist/stream-preflight-linux.gz
+          subject-path: dist/stream-preflight-arch.gz
 
       - name: Create a draft release and upload the files
         run: |
@@ -108,7 +116,7 @@ jobs:
           esac
           gh release create "$TAG" --draft --verify-tag $pre \
             --title "Stream Preflight $TAG" --notes-file notes.md \
-            dist/stream-preflight-linux.gz dist/install.sh dist/SHA256SUMS dist/SHA256SUMS.minisig
+            dist/stream-preflight-arch.gz dist/SHA256SUMS dist/SHA256SUMS.minisig
 
       - name: Publish the release
         run: gh release edit "$TAG" --draft=false

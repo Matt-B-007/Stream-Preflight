@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Stream Preflight
+Comment=Check your stream and recording before you go live
+Exec=stream-preflight
+Icon=stream-preflight
+Terminal=false
+Categories=Utility;AudioVideo;
+StartupWMClass=stream-preflight

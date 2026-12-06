@@ -257,6 +257,9 @@ pub struct OutputInfo {
     pub name: String,
     pub skipped: Option<u64>,
     pub total: Option<u64>,
+    /// Bytes sent or written so far (for the upload rate).
+    #[serde(skip)]
+    pub bytes: Option<u64>,
     /// Made by a plugin (Source Record, a vertical canvas, extra streams...).
     pub plugin: bool,
     /// Platform named in a plugin stream's name ("Twitch", "YouTube", "Kick").
@@ -468,10 +471,11 @@ pub fn read_outputs(c: &mut Client) -> Vec<OutputInfo> {
             let kind = o["outputKind"].as_str().unwrap_or("").to_string();
             let name = o["outputName"].as_str().unwrap_or("").to_string();
             let active = o["outputActive"].as_bool().unwrap_or(false);
-            let (mut skipped, mut total) = (None, None);
+            let (mut skipped, mut total, mut bytes) = (None, None, None);
             if active && let Ok(st) = c.request("GetOutputStatus", json!({"outputName": name})) {
                 skipped = st["outputSkippedFrames"].as_u64();
                 total = st["outputTotalFrames"].as_u64();
+                bytes = st["outputBytes"].as_u64();
             }
             let (label, plugin, platform_hint) = classify_output(&kind, &name);
             v.push(OutputInfo {
@@ -481,6 +485,7 @@ pub fn read_outputs(c: &mut Client) -> Vec<OutputInfo> {
                 name,
                 skipped,
                 total,
+                bytes,
                 plugin,
                 platform_hint,
             });

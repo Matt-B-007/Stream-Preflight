@@ -2630,20 +2630,25 @@ pub fn platform_target(name: &str, base_h: u32, fps: u32, codecs: &[String]) -> 
             if codecs.iter().any(|c| c == "AV1" || c == "HEVC") {
                 (
                     format!(
-                        "1440p{fps} · about 14000 kbps · {} (or H.264 at 24000)",
+                        "1440p{fps} · about 24000 kbps · {} (or H.264 at 34000)",
                         if codecs.iter().any(|c| c == "AV1") {
                             "AV1"
                         } else {
                             "HEVC"
                         }
                     ),
-                    14000,
+                    24000,
                 )
             } else {
-                (format!("1440p{fps} · 24000 kbps · H.264"), 24000)
+                (format!("1440p{fps} · 34000 kbps · H.264"), 34000)
             }
         }
-        "YouTube" => (format!("1080p{fps} · 12000 kbps · H.264"), 12000),
+        // YouTube's live encoder page (checked December 2026): 1080p60 H.264
+        // recommended 17 Mbps; AV1 or HEVC 12 Mbps.
+        "YouTube" if codecs.iter().any(|c| c == "AV1" || c == "HEVC") => {
+            (format!("1080p{fps} · 12000 kbps · AV1 or HEVC"), 12000)
+        }
+        "YouTube" => (format!("1080p{fps} · 17000 kbps · H.264"), 17000),
         "Kick" => (format!("1080p{fps} · 8000 kbps · H.264"), 8000),
         _ => (format!("1080p{fps} · 6000 kbps · H.264"), 6000),
     }
@@ -2851,7 +2856,9 @@ fn audio_settings(c: &Ctx, issues: &mut Vec<Issue>) {
             });
         }
     }
-    if let Some(sr) = o.sample_rate.filter(|r| *r != 48000) {
+    // 48 kHz is the video standard; 44.1 kHz is fine too (YouTube's own
+    // recommendation), so only other rates are flagged.
+    if let Some(sr) = o.sample_rate.filter(|r| *r != 48000 && *r != 44100) {
         let mut opts = vec![
             opt(
                 "48k",
@@ -3498,7 +3505,7 @@ fn recommended(c: &Ctx, a: &Analysis) -> Vec<RecRow> {
             format!("{k} kbps · {:.0} kHz", sr as f32 / 1000.0),
             "160 kbps · 48 kHz".into(),
             "OBS › Settings › Output › Audio  ·  Settings › Audio".into(),
-            k >= 128 && !twitch_high && sr == 48000,
+            k >= 128 && !twitch_high && (sr == 48000 || sr == 44100),
         );
     }
     // Recording
@@ -5547,9 +5554,12 @@ mod cities_advice_tests {
         // Audio
         let mut o = snap();
         o.audio_kbps = Some(96);
-        o.sample_rate = Some(44100);
+        o.sample_rate = Some(32000);
         let v = quality_tests::ids(&o);
         assert!(v.contains(&"audio_bitrate".to_string()) && v.contains(&"sample_rate".to_string()));
+        // 44.1 kHz is YouTube's own recommendation, so it is not flagged.
+        o.sample_rate = Some(44100);
+        assert!(!quality_tests::ids(&o).contains(&"sample_rate".to_string()));
     }
 
     #[test]
@@ -5926,5 +5936,362 @@ fn two_pc(c: &Ctx, issues: &mut Vec<Issue>) {
             measured: false,
             options: vec![opt("sdr", "Use Rec. 709", "OBS › Settings › Advanced › Color Space", "Correct colours for viewers", "None").with(change("Color Space", "OBS › Settings › Advanced", Some(o.color_space.clone()), "Rec. 709"))],
         });
+    }
+}
+
+/// One test per rule: it fires when it should and stays quiet when it
+/// shouldn't. Rules tested elsewhere aren't repeated here.
+#[cfg(test)]
+mod rule_tests {
+    use super::quality_tests::snap;
+    use super::*;
+    use crate::livetest::TestResult;
+
+    fn run(
+        st: &Settings,
+        hw: Option<&HardwareInfo>,
+        o: Option<&ObsSnapshot>,
+        net: Option<&NetResult>,
+        t: Option<&TestResult>,
+    ) -> Vec<String> {
+        analyze(st, hw, &[], o, net, t, false)
+            .issues
+            .into_iter()
+            .map(|i| i.id)
+            .collect()
+    }
+
+    /// A setup with a mic and Desktop Audio, as most streamers have.
+    fn snap_audio() -> ObsSnapshot {
+        let mut o = snap();
+        o.audio = vec![
+            crate::obs::AudioInput {
+                name: "Mic".into(),
+                kind: "pulse_input_capture".into(),
+                role: "mic".into(),
+                muted: Some(false),
+                volume_db: Some(0.0),
+                device: "default".into(),
+            },
+            desktop("default"),
+        ];
+        o
+    }
+
+    fn with_test(t: &TestResult) -> Vec<String> {
+        run(
+            &Settings::default(),
+            None,
+            Some(&snap_audio()),
+            None,
+            Some(t),
+        )
+    }
+
+    fn test() -> TestResult {
+        TestResult {
+            seconds: 130.0,
+            cpu_avg: 40.0,
+            gpu_avg: Some(60.0),
+            output_total: 7800,
+            render_total: 7800,
+            ..Default::default()
+        }
+    }
+
+    fn has(v: &[String], id: &str) -> bool {
+        v.iter().any(|x| x == id)
+    }
+
+    /// Every rule Preflight can raise has a plain heading for its fix.
+    #[test]
+    fn every_rule_has_a_plain_heading() {
+        let src = include_str!("analysis.rs");
+        let mut ids: Vec<&str> = src
+            .split("id: \"")
+            .skip(1)
+            .filter_map(|r| r.split_once("\".into()").map(|x| x.0))
+            .filter(|id| {
+                id.chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+            })
+            .collect();
+        ids.sort_unstable();
+        ids.dedup();
+        assert!(ids.len() >= 40, "found only {} rules", ids.len());
+        // Game-specific ones are worded by their game profile.
+        let game = ["cyberpunk2077", "cities_skylines_2", "dof", "fog", "ssr"];
+        for id in ids.iter().filter(|i| !game.contains(i)) {
+            assert!(
+                goal_of(id).is_some(),
+                "{id} has no plain heading in goal_of"
+            );
+        }
+    }
+
+    #[test]
+    fn audio_balance_only_when_the_mic_is_under_the_game() {
+        let mut t = test();
+        t.mic_db = Some(-30.0);
+        t.desktop_db = Some(-12.0);
+        assert!(has(&with_test(&t), "audio_balance"));
+        t.mic_db = Some(-14.0);
+        t.desktop_db = Some(-16.0);
+        assert!(!has(&with_test(&t), "audio_balance"));
+    }
+
+    #[test]
+    fn heat_only_when_hot() {
+        let mut t = test();
+        t.gpu_temp_max = Some(91.0);
+        assert!(has(&with_test(&t), "heat"));
+        t.gpu_temp_max = Some(70.0);
+        assert!(!has(&with_test(&t), "heat"));
+    }
+
+    #[test]
+    fn background_programs_from_the_test() {
+        let mut t = test();
+        t.hogs = vec![crate::hardware::Hog {
+            label: "Steam (downloads and updates use bandwidth)".into(),
+            cpu: 40.0,
+        }];
+        assert!(has(&with_test(&t), "hogs"));
+        assert!(!has(&with_test(&test()), "hogs"));
+    }
+
+    #[test]
+    fn old_obs_versions() {
+        let mut o = snap();
+        o.obs_version = "29.1.3".into();
+        assert!(has(&quality_tests::ids(&o), "obs_old"));
+        o.obs_version = "31.0.2".into();
+        assert!(!has(&quality_tests::ids(&o), "obs_old"));
+    }
+
+    fn desktop(device: &str) -> crate::obs::AudioInput {
+        crate::obs::AudioInput {
+            name: "Desktop Audio".into(),
+            kind: "pulse_output_capture".into(),
+            role: "desktop".into(),
+            muted: Some(false),
+            volume_db: Some(0.0),
+            device: device.into(),
+        }
+    }
+
+    #[test]
+    fn game_sound_captured_twice() {
+        let mut o = snap_audio();
+        o.audio.push(desktop("default"));
+        assert!(has(&quality_tests::ids(&o), "double_desktop_audio"));
+        // A second one on another device is fine.
+        let mut o = snap_audio();
+        o.audio.push(desktop("hdmi"));
+        assert!(!has(&quality_tests::ids(&o), "double_desktop_audio"));
+        // Muted doesn't count.
+        let mut o = snap_audio();
+        let mut m = desktop("default");
+        m.muted = Some(true);
+        o.audio.push(m);
+        assert!(!has(&quality_tests::ids(&o), "double_desktop_audio"));
+    }
+
+    fn source(label: &str) -> crate::obs::SourceInfo {
+        crate::obs::SourceInfo {
+            name: label.into(),
+            kind: String::new(),
+            kind_label: label.into(),
+            enabled: true,
+        }
+    }
+
+    #[test]
+    fn display_capture_only_without_game_capture() {
+        let mut o = snap();
+        o.sources = vec![source("Display capture")];
+        assert!(has(&quality_tests::ids(&o), "display_capture"));
+        o.sources.push(source("Game capture"));
+        assert!(!has(&quality_tests::ids(&o), "display_capture"));
+    }
+
+    #[test]
+    fn platform_bitrate_limits() {
+        // Checked with the upload test, against a fast connection.
+        let fast = net(80.0, 75.0, 0.95);
+        let mut st = Settings::default();
+        let mut o = snap();
+        st.platform = crate::config::Platform::Twitch;
+        o.bitrate_kbps = Some(9000);
+        assert!(has(
+            &run(&st, None, Some(&o), Some(&fast), None),
+            "bitrate_platform"
+        ));
+        o.bitrate_kbps = Some(6000);
+        assert!(!has(
+            &run(&st, None, Some(&o), Some(&fast), None),
+            "bitrate_platform"
+        ));
+        // YouTube's 1080p60 recommendation is 17000 kbps for H.264 (checked December 2026).
+        st.platform = crate::config::Platform::YouTube;
+        o.bitrate_kbps = Some(15000);
+        assert!(!has(
+            &run(&st, None, Some(&o), Some(&fast), None),
+            "bitrate_platform"
+        ));
+        assert_eq!(crate::network::limits(st.platform).max_kbps_1080p60, 17000);
+        assert_eq!(platform_target("YouTube", 1080, 60, &[]).1, 17000);
+        assert_eq!(
+            platform_target("YouTube", 1080, 60, &["AV1".into()]).1,
+            12000
+        );
+        assert_eq!(platform_target("Twitch", 1080, 60, &[]).1, 6000);
+        assert_eq!(platform_target("Kick", 1080, 60, &[]).1, 8000);
+    }
+
+    fn net(avg: f32, low: f32, steady: f32) -> NetResult {
+        NetResult {
+            ok: true,
+            avg_mbps: avg,
+            low_mbps: low,
+            high_mbps: avg * 1.1,
+            steadiness: steady,
+            samples_mbps: vec![avg; 8],
+            seconds: 8.0,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn upload_too_slow_or_unsteady() {
+        let st = Settings::default();
+        let o = snap();
+        // 6000 kbps needs more than a 5 Mbps upload.
+        let slow = net(5.0, 4.5, 0.9);
+        assert!(has(
+            &run(&st, None, Some(&o), Some(&slow), None),
+            "bitrate_network"
+        ));
+        let fast = net(50.0, 45.0, 0.9);
+        let v = run(&st, None, Some(&o), Some(&fast), None);
+        assert!(
+            !has(&v, "bitrate_network") && !has(&v, "net_unsteady"),
+            "{v:?}"
+        );
+        // Enough on average, but it swings: a separate, lighter warning.
+        let shaky = net(30.0, 12.0, 0.4);
+        assert!(has(
+            &run(&st, None, Some(&o), Some(&shaky), None),
+            "net_unsteady"
+        ));
+    }
+
+    #[test]
+    fn cpu_encoding_when_a_gpu_encoder_exists() {
+        let st = Settings::default();
+        let mut o = snap();
+        o.encoder_raw = "obs_x264".into();
+        o.encoder_kind = "CPU (x264)".into();
+        o.preset = "veryfast".into();
+        let pc = |encoders: Vec<String>| HardwareInfo {
+            os: String::new(),
+            os_family: "Linux",
+            kernel: String::new(),
+            session: String::new(),
+            cpu: String::new(),
+            cpu_physical_cores: None,
+            cpu_threads: 8,
+            ram_gb: 16.0,
+            gpus: vec![],
+            encoders,
+            notes: vec![],
+        };
+        let hw = pc(vec!["NVIDIA NVENC".into()]);
+        assert!(has(&run(&st, Some(&hw), Some(&o), None, None), "encoder"));
+        let none = pc(vec![]);
+        assert!(!has(
+            &run(&st, Some(&none), Some(&o), None, None),
+            "encoder"
+        ));
+    }
+
+    #[test]
+    fn replay_buffer_with_its_own_encoder() {
+        let mut o = snap();
+        o.replay_active = true;
+        o.rec_encoder_raw = "obs_nvenc_h264_tex".into();
+        o.rec_encoder_kind = "NVIDIA NVENC".into();
+        assert!(has(&quality_tests::ids(&o), "replay_buffer"));
+        // Sharing the stream's encoder costs nothing extra.
+        o.rec_encoder_raw.clear();
+        o.rec_encoder_kind.clear();
+        assert!(!has(&quality_tests::ids(&o), "replay_buffer"));
+    }
+
+    #[test]
+    fn busy_encoder_in_the_test() {
+        let mut t = test();
+        t.enc_avg = Some(92.0);
+        assert!(has(&with_test(&t), "enc_load"));
+        t.enc_avg = Some(40.0);
+        assert!(!has(&with_test(&t), "enc_load"));
+    }
+
+    /// Every rule's fix names where to change it, and the suggested option
+    /// is one of its options.
+    #[test]
+    fn fixes_say_where_and_suggest_one_of_their_options() {
+        let mut o = snap_audio();
+        o.rate_control = "CQP".into();
+        o.keyint_sec = Some(0);
+        o.preset = "p1".into();
+        o.scale_type = "bilinear".into();
+        o.replay_active = true;
+        o.rec_encoder_raw = "obs_nvenc_h264_tex".into();
+        o.rec_encoder_kind = "NVIDIA NVENC".into();
+        o.rec_format = "mp4".into();
+        o.obs_version = "29.0.0".into();
+        o.sources = vec![source("Display capture")];
+        o.audio.push(desktop("default"));
+        let mut t = test();
+        t.gpu_temp_max = Some(92.0);
+        t.enc_avg = Some(95.0);
+        t.mic_db = Some(-35.0);
+        t.desktop_db = Some(-10.0);
+        let a = analyze(
+            &Settings::default(),
+            None,
+            &[],
+            Some(&o),
+            None,
+            Some(&t),
+            false,
+        );
+        assert!(
+            a.issues.len() >= 10,
+            "{:?}",
+            a.issues.iter().map(|i| &i.id).collect::<Vec<_>>()
+        );
+        for i in &a.issues {
+            assert!(
+                !i.title.is_empty() && !i.why.is_empty(),
+                "{} has no words",
+                i.id
+            );
+            assert!(!i.options.is_empty(), "{} has no options", i.id);
+            assert!(
+                i.options.iter().filter(|x| x.suggested).count() <= 1,
+                "{} suggests more than one option",
+                i.id
+            );
+            for x in &i.options {
+                assert!(
+                    !x.name.is_empty() && !x.menu.is_empty(),
+                    "{}: option {} says nothing",
+                    i.id,
+                    x.id
+                );
+            }
+        }
     }
 }

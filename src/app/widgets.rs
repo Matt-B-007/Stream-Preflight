@@ -655,3 +655,352 @@ pub(super) fn checkbox_if(
         false
     }
 }
+
+/// Two columns, the left one `frac` of the width; stacked in a narrow window.
+/// `f` is called once per column with its index (0 left, 1 right).
+pub(super) fn two_cols(ui: &mut Ui, frac: f32, mut f: impl FnMut(&mut Ui, usize)) {
+    let w = ui.available_width();
+    if w < 820.0 {
+        f(ui, 0);
+        ui.add_space(12.0);
+        f(ui, 1);
+        return;
+    }
+    let gap = 16.0;
+    let lw = ((w - gap) * frac).floor();
+    let rw = w - gap - lw;
+    let normal = ui.spacing().item_spacing.x;
+    ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
+        ui.spacing_mut().item_spacing.x = gap;
+        for (i, cw) in [(0usize, lw), (1, rw)] {
+            ui.allocate_ui_with_layout(
+                Vec2::new(cw, 0.0),
+                egui::Layout::top_down(egui::Align::Min),
+                |ui| {
+                    ui.spacing_mut().item_spacing.x = normal;
+                    ui.set_width(cw);
+                    f(ui, i);
+                },
+            );
+        }
+    });
+}
+
+/// A live reading tile: label, big number, a thin bar and a word for it.
+pub(super) fn meter_tile(
+    ui: &mut Ui,
+    w: f32,
+    label: &str,
+    value: &str,
+    frac: Option<f32>,
+    word: &str,
+    good: bool,
+) {
+    let col = if good { pal().success } else { pal().warn };
+    ui.allocate_ui_with_layout(
+        Vec2::new(w, 0.0),
+        egui::Layout::top_down(egui::Align::Min),
+        |ui| {
+            egui::Frame::NONE
+                .fill(pal().card)
+                .stroke(egui::Stroke::new(1.0, pal().border))
+                .corner_radius(egui::CornerRadius::same(12))
+                .inner_margin(egui::Margin::symmetric(16, 12))
+                .show(ui, |ui| {
+                    ui.set_width(w - 34.0);
+                    ui.spacing_mut().item_spacing.y = 5.0;
+                    ui.label(theme::caps(label, 12.0, pal().muted));
+                    ui.label(
+                        RichText::new(value)
+                            .monospace()
+                            .size(24.0)
+                            .color(pal().text),
+                    );
+                    let (r, _) = ui.allocate_exact_size(
+                        Vec2::new(ui.available_width(), 4.0),
+                        egui::Sense::hover(),
+                    );
+                    ui.painter()
+                        .rect_filled(r, egui::CornerRadius::same(2), alpha(pal().text, 18));
+                    if let Some(f) = frac {
+                        let mut fr = r;
+                        fr.set_width(r.width() * f.clamp(0.0, 1.0));
+                        ui.painter()
+                            .rect_filled(fr, egui::CornerRadius::same(2), col);
+                    }
+                    ui.label(RichText::new(word).size(12.0).color(col));
+                })
+                .response
+                .widget_info(|| {
+                    egui::WidgetInfo::labeled(
+                        egui::Role::Label,
+                        true,
+                        format!("{label}: {value}, {word}"),
+                    )
+                });
+        },
+    );
+}
+
+/// A checklist line: a ticked circle when done, a dashed one while waiting.
+pub(super) fn check_line(ui: &mut Ui, done: bool, text: &str) {
+    ui.horizontal(|ui| {
+        let (r, resp) = ui.allocate_exact_size(Vec2::splat(22.0), egui::Sense::hover());
+        let c = r.center();
+        let p = ui.painter();
+        if done {
+            p.circle_stroke(c, 8.0, egui::Stroke::new(1.5, pal().success));
+            p.add(egui::Shape::line(
+                vec![
+                    egui::pos2(c.x - 3.5, c.y),
+                    egui::pos2(c.x - 1.0, c.y + 2.5),
+                    egui::pos2(c.x + 3.5, c.y - 2.5),
+                ],
+                egui::Stroke::new(1.5, pal().success),
+            ));
+        } else {
+            for k in 0..10 {
+                let a0 = k as f32 * std::f32::consts::TAU / 10.0;
+                let a1 = a0 + 0.35;
+                p.line_segment(
+                    [
+                        egui::pos2(c.x + 8.0 * a0.cos(), c.y + 8.0 * a0.sin()),
+                        egui::pos2(c.x + 8.0 * a1.cos(), c.y + 8.0 * a1.sin()),
+                    ],
+                    egui::Stroke::new(1.5, pal().warn),
+                );
+            }
+        }
+        // Read as one line: "OBS is recording, done".
+        resp.widget_info(|| {
+            egui::WidgetInfo::labeled(
+                egui::Role::Label,
+                true,
+                format!("{text}, {}", if done { "done" } else { "waiting" }),
+            )
+        });
+        ui.label(RichText::new(text).color(if done { pal().text } else { pal().text_soft }));
+    });
+}
+
+/// One thing that affected a test: a Check pill, what happened, why, and the fix.
+pub(super) fn cause_card(ui: &mut Ui, c: &crate::alsorunning::Cause) {
+    egui::Frame::NONE
+        .fill(pal().card)
+        .stroke(egui::Stroke::new(1.0, alpha(pal().warn, 110)))
+        .corner_radius(egui::CornerRadius::same(12))
+        .inner_margin(egui::Margin::symmetric(16, 12))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    ui.add_space(1.0);
+                    theme::pill(ui, pal().warn, pal().warn_bg, "Check");
+                });
+                ui.vertical(|ui| {
+                    ui.label(RichText::new(c.title.trim_end_matches('.')).strong());
+                    ui.add(egui::Label::new(RichText::new(&c.body).color(pal().text_soft)).wrap());
+                    if let Some(f) = &c.fix {
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(format!("Fix: {f}")).color(pal().text_soft),
+                            )
+                            .wrap(),
+                        );
+                    }
+                });
+            });
+        });
+}
+
+/// Numbers in a 2 by 2 grid of small boxes; a warning colours the number.
+pub(super) fn stat_grid(ui: &mut Ui, items: &[(&str, String, bool)]) {
+    let gap = 8.0;
+    let w = ((ui.available_width() - gap) / 2.0).max(100.0);
+    for row in items.chunks(2) {
+        ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
+            ui.spacing_mut().item_spacing.x = gap;
+            for (label, value, warn) in row {
+                ui.allocate_ui_with_layout(
+                    Vec2::new(w, 0.0),
+                    egui::Layout::top_down(egui::Align::Min),
+                    |ui| {
+                        egui::Frame::NONE
+                            .fill(pal().inset)
+                            .corner_radius(egui::CornerRadius::same(8))
+                            .inner_margin(egui::Margin::symmetric(12, 9))
+                            .show(ui, |ui| {
+                                ui.set_width(w - 24.0);
+                                ui.label(theme::caps(label, 11.0, pal().muted));
+                                ui.add(
+                                    egui::Label::new(
+                                        RichText::new(value)
+                                            .monospace()
+                                            .size(17.0)
+                                            .color(if *warn { pal().warn } else { pal().text }),
+                                    )
+                                    .truncate(),
+                                );
+                            });
+                    },
+                );
+            }
+        });
+        ui.add_space(gap - ui.spacing().item_spacing.y);
+    }
+}
+
+/// One test choice: a radio dot and title, a green lead ("Private: nobody
+/// sees it.") and what it measures. Returns true when clicked.
+pub(super) fn mode_tile(
+    ui: &mut Ui,
+    w: f32,
+    on: bool,
+    title: &str,
+    lead: &str,
+    desc: &str,
+) -> bool {
+    let inner = ui.allocate_ui_with_layout(
+        Vec2::new(w, 0.0),
+        egui::Layout::top_down(egui::Align::Min),
+        |ui| {
+            egui::Frame::NONE
+                .fill(if on { pal().accent_bg } else { pal().inset })
+                .stroke(egui::Stroke::new(
+                    if on { 2.0 } else { 1.0 },
+                    if on { pal().accent } else { pal().border },
+                ))
+                .corner_radius(egui::CornerRadius::same(12))
+                .inner_margin(egui::Margin::same(14))
+                .show(ui, |ui| {
+                    ui.set_width(w - 30.0);
+                    ui.set_min_height(92.0);
+                    ui.horizontal(|ui| {
+                        let (r, _) =
+                            ui.allocate_exact_size(Vec2::splat(16.0), egui::Sense::hover());
+                        let p = ui.painter();
+                        p.circle_stroke(
+                            r.center(),
+                            7.0,
+                            egui::Stroke::new(1.5, if on { pal().accent } else { pal().muted }),
+                        );
+                        if on {
+                            p.circle_filled(r.center(), 3.5, pal().accent);
+                        }
+                        ui.label(RichText::new(title).strong().size(15.0));
+                    });
+                    ui.add(
+                        egui::Label::new(RichText::new(lead).color(pal().success).size(13.0))
+                            .wrap(),
+                    );
+                    ui.add(
+                        egui::Label::new(RichText::new(desc).color(pal().text_soft).size(13.0))
+                            .wrap(),
+                    );
+                })
+                .response
+        },
+    );
+    let resp = ui
+        .interact(
+            inner.inner.rect,
+            inner.inner.id.with("mode"),
+            egui::Sense::click(),
+        )
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    if resp.has_focus() {
+        ui.painter().rect_stroke(
+            inner.inner.rect.expand(2.0),
+            egui::CornerRadius::same(13),
+            egui::Stroke::new(1.5, pal().accent),
+            egui::StrokeKind::Outside,
+        );
+    }
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, on, title));
+    resp.clicked()
+}
+
+/// Screen readers: the new controls say what they are and what state they're in.
+#[cfg(test)]
+mod a11y_tests {
+    use super::*;
+    use egui::accesskit;
+
+    /// Draws `f` once with AccessKit on and returns every node's role and label.
+    fn read(mut f: impl FnMut(&mut Ui)) -> Vec<(accesskit::Role, String, Option<bool>)> {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                Vec2::new(1200.0, 800.0),
+            )),
+            ..Default::default()
+        };
+        let mut out = Vec::new();
+        for _ in 0..2 {
+            let mut o = ctx.run_ui(input.clone(), |ui| {
+                egui::CentralPanel::default().show(ui, |ui| f(ui));
+            });
+            // No GPU here: the font texture isn't uploaded anywhere.
+            o.textures_delta.clear();
+            if let Some(u) = o.platform_output.accesskit_update {
+                out = u
+                    .nodes
+                    .iter()
+                    .map(|(_, n)| {
+                        (
+                            n.role(),
+                            // Labels carry their text as the value.
+                            n.label().or(n.value()).unwrap_or_default().to_string(),
+                            // Radio buttons say "checked"; pages say "selected".
+                            n.toggled()
+                                .map(|t| t == accesskit::Toggled::True)
+                                .or(n.is_selected()),
+                        )
+                    })
+                    .collect();
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn controls_are_named_for_screen_readers() {
+        let nodes = read(|ui| {
+            mode_tile(ui, 300.0, true, "Record only", "Private.", "Checks the PC.");
+            mode_tile(
+                ui,
+                300.0,
+                false,
+                "Stream and record",
+                "Hidden.",
+                "Tests upload.",
+            );
+            check_line(ui, true, "OBS is recording");
+            check_line(ui, false, "Two minutes of play");
+            theme::instrument_tile(
+                ui,
+                250.0,
+                "Network",
+                Some(("Good", true)),
+                "18 Mbps up",
+                "Tested today",
+            );
+            theme::ring(ui, Some(85), "Ready", 132.0);
+        });
+        let find = |label: &str| nodes.iter().find(|n| n.1 == label).cloned();
+        let radio = |label: &str| {
+            nodes
+                .iter()
+                .find(|n| n.0 == accesskit::Role::RadioButton && n.1 == label)
+                .map(|n| n.2)
+        };
+        assert_eq!(radio("Record only"), Some(Some(true)), "{nodes:?}");
+        assert_eq!(radio("Stream and record"), Some(Some(false)));
+        assert!(find("OBS is recording, done").is_some(), "{nodes:?}");
+        assert!(find("Two minutes of play, waiting").is_some());
+        assert!(nodes.iter().any(|n| n.1.starts_with("Network: 18 Mbps up")));
+        assert!(find("85 of 100, Ready").is_some());
+    }
+}

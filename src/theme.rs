@@ -412,14 +412,17 @@ pub fn status_colors(s: Status) -> (Color32, Color32, &'static str) {
     }
 }
 
+/// A small rounded label ("Good", "Check"). Always its own text's size, so
+/// it never stretches to the height of the row it sits in.
 pub fn pill(ui: &mut Ui, fg: Color32, bg: Color32, text: &str) {
-    Frame::NONE
-        .fill(bg)
-        .corner_radius(CornerRadius::same(99))
-        .inner_margin(Margin::symmetric(10, 3))
-        .show(ui, |ui| {
-            ui.label(RichText::new(text).size(12.0).color(fg).strong());
-        });
+    let font = egui::FontId::proportional(12.0);
+    let galley = ui.painter().layout_no_wrap(text.to_string(), font, fg);
+    let size = Vec2::new(galley.size().x + 20.0, galley.size().y + 6.0);
+    let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::hover());
+    ui.painter().rect_filled(rect, CornerRadius::same(99), bg);
+    ui.painter()
+        .galley(rect.center() - galley.size() / 2.0, galley, fg);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
 }
 
 pub fn status_pill(ui: &mut Ui, s: Status, label: &str) {
@@ -774,6 +777,147 @@ pub fn dial(ui: &mut Ui, value: Option<u8>, label: &str, col: Color32) -> egui::
         ),
         None => format!("{label}: not measured yet"),
     })
+}
+
+/// The Deck's big ring: one 0–100 number with a word under it, the ring in
+/// the score's colour. Empty (a faint track and a dash) before there's a score.
+pub fn ring(ui: &mut Ui, value: Option<u8>, word: &str, size: f32) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(size), egui::Sense::hover());
+    let p = ui.painter();
+    let c = rect.center();
+    let w = size * 0.09;
+    let r = size / 2.0 - w / 2.0 - 1.0;
+    p.circle_stroke(c, r, Stroke::new(w, alpha(pal().text, 20)));
+    let col = value.map(score_color).unwrap_or(pal().muted);
+    if let Some(v) = value {
+        // From the top, clockwise.
+        let start = -90.0f32;
+        let end = start + 360.0 * v as f32 / 100.0;
+        let n = ((end - start) / 3.0).ceil().max(2.0) as usize;
+        let pts: Vec<egui::Pos2> = (0..=n)
+            .map(|k| {
+                let a = (start + (end - start) * k as f32 / n as f32).to_radians();
+                egui::pos2(c.x + r * a.cos(), c.y + r * a.sin())
+            })
+            .collect();
+        p.add(egui::Shape::line(pts, Stroke::new(w, col)));
+    }
+    p.text(
+        egui::pos2(c.x, c.y - size * 0.05),
+        egui::Align2::CENTER_CENTER,
+        value.map(|v| v.to_string()).unwrap_or_else(|| "–".into()),
+        egui::FontId::proportional(size * 0.27),
+        pal().text,
+    );
+    p.text(
+        egui::pos2(c.x, c.y + size * 0.17),
+        egui::Align2::CENTER_CENTER,
+        word.to_uppercase(),
+        egui::FontId::proportional(size * 0.085),
+        pal().text_soft,
+    );
+    let label = match value {
+        Some(v) => format!("{v} of 100, {word}"),
+        None => word.to_string(),
+    };
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &label));
+    resp
+}
+
+/// One instrument tile of the Deck: a label, a Good or Check pill, a big
+/// value in the number font and a line under it. Clickable.
+pub fn instrument_tile(
+    ui: &mut Ui,
+    w: f32,
+    label: &str,
+    pill_text: Option<(&str, bool)>,
+    value: &str,
+    sub: &str,
+) -> egui::Response {
+    // Its own box of exactly `w`, so the pill's right-aligned row can't
+    // stretch into the next tile.
+    let inner = ui
+        .allocate_ui_with_layout(
+            Vec2::new(w, 0.0),
+            egui::Layout::top_down(egui::Align::Min),
+            |ui| {
+                ui.set_max_width(w);
+                tile_frame(ui, w, label, pill_text, value, sub)
+            },
+        )
+        .inner;
+    let resp = ui
+        .interact(
+            inner.response.rect,
+            inner.response.id.with("tile"),
+            egui::Sense::click(),
+        )
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    if resp.hovered() || resp.has_focus() {
+        ui.painter().rect_stroke(
+            inner.response.rect,
+            CornerRadius::same(12),
+            Stroke::new(
+                1.0,
+                if resp.has_focus() {
+                    pal().accent
+                } else {
+                    pal().border_strong
+                },
+            ),
+            egui::StrokeKind::Inside,
+        );
+    }
+    let pill_word = pill_text.map(|p| p.0).unwrap_or("");
+    let desc = format!("{label}: {value}. {sub}. {pill_word}");
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &desc));
+    resp
+}
+
+fn tile_frame(
+    ui: &mut Ui,
+    w: f32,
+    label: &str,
+    pill_text: Option<(&str, bool)>,
+    value: &str,
+    sub: &str,
+) -> egui::InnerResponse<()> {
+    Frame::NONE
+        .fill(pal().card)
+        .stroke(Stroke::new(1.0, pal().border))
+        .corner_radius(CornerRadius::same(12))
+        .inner_margin(Margin::symmetric(16, 14))
+        .show(ui, |ui| {
+            ui.set_width(w - 34.0);
+            ui.spacing_mut().item_spacing.y = 6.0;
+            ui.horizontal(|ui| {
+                // The same height with or without a pill, so tiles line up.
+                ui.set_min_height(22.0);
+                ui.label(caps(label, 12.0, pal().muted));
+                if let Some((t, good)) = pill_text {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let (fg, bg) = if good {
+                            (pal().success, pal().success_bg)
+                        } else {
+                            (pal().warn, pal().warn_bg)
+                        };
+                        pill(ui, fg, bg, t);
+                    });
+                }
+            });
+            ui.add(
+                egui::Label::new(
+                    RichText::new(value)
+                        .monospace()
+                        .size(21.0)
+                        .color(pal().text),
+                )
+                .truncate(),
+            );
+            ui.add(
+                egui::Label::new(RichText::new(sub).size(13.0).color(pal().text_soft)).truncate(),
+            );
+        })
 }
 
 /// A small line graph with a faint fill under it.

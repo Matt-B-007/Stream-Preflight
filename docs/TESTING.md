@@ -1,0 +1,121 @@
+# Test checklist for beta.15 (the 1.0 candidate)
+
+Everything planned for 1.0 is in beta.15, in the new Kirigami window. Work through this list on a real setup before 1.0. Tick each line, and note the version, desktop (KDE or GNOME, Wayland or X11), GPU and OBS version at the top of your notes.
+
+If something goes wrong: **Help › Send a report**, read the report, and attach it to a GitHub issue.
+
+## 1. Install
+
+- [ ] Old one-line install from beta.14 present: `stream-preflight --uninstall` removes it and keeps settings and history.
+- [ ] Beta.14's own updater doesn't offer beta.15 (it needs Qt, so it's AUR only).
+- [ ] AUR, binary: `packaging/aur/stream-preflight-bin` builds with `makepkg -si`, checks the signature in `prepare()`, pulls in Qt 6 and Kirigami, and installs to `/usr/bin` with one menu entry and the icon.
+- [ ] AUR, source: `packaging/aur/stream-preflight` builds, runs its tests and installs.
+- [ ] After an AUR install there's only one Stream Preflight in the app menu (the app doesn't add a second one).
+- [ ] `stream-preflight --update`, `--rollback` and `--install` say to use the AUR.
+- [ ] Settings and history from beta.14 are all still there.
+
+## 1b. The new window
+
+- [ ] It opens at a sensible size, with the right icon in the taskbar and the app name in the title.
+- [ ] With `qqc2-desktop-style` installed (KDE), checkboxes, switches, menus and text boxes look like the rest of Plasma; without it, they still work.
+- [ ] Dark, light and system theme all look right, and system follows the desktop when it changes.
+- [ ] Display scaling (100%, 125%, 150%, 200%) and Settings › General › Text size keep everything readable, with nothing cut off.
+- [ ] Every page and pop-up can be reached and used with the keyboard alone (Tab, Space, Enter, Esc, Alt+1 to Alt+6, Ctrl+K, Ctrl+,).
+- [ ] With a screen reader (Orca), buttons, checkboxes, the rail and the test choices say their name and state.
+- [ ] Minimising, closing to the tray and opening from the tray work on KDE Wayland, KDE X11 and GNOME.
+- [ ] The viewer preview pop-up shows both pictures; Earlier, Later and Zoom to actual size work.
+- [ ] Nothing in beta.14's window is missing. Anything missing goes in a report.
+
+## 2. First run and connecting
+
+- [ ] Fresh settings (move `~/.config/stream-preflight` aside): Get started shows four steps, in any order.
+- [ ] Connect OBS: the three drawings match OBS; pasting the password connects within a second.
+- [ ] Wrong password, OBS closed, WebSocket server off: each gives its own one-line reason and clears by itself once fixed.
+- [ ] The password is remembered after restart; a mistyped password never replaces a working one.
+
+## 3. The Deck (home)
+
+- [ ] The ring shows one number and a word (Ready, Good, Needs work, Rough). Hovering explains which two scores it comes from.
+- [ ] The headline matches the Fixes badge count.
+- [ ] The main button glows: **See the N fixes** when something needs fixing, else **Run a 2-minute test** / **Test again**.
+- [ ] The four tiles (Game, OBS, PC, Network) show real values; Check appears only when that area has a fix to make. Clicking a tile opens Setup.
+- [ ] **Fix next** shows the top fixes with where to change them and what you get; clicking one opens Fixes.
+- [ ] **Last stream** shows the bitrate line and dropped frames after a stream.
+- [ ] Narrow the window to about 1000 px: nothing overlaps.
+
+## 4. Start a test
+
+- [ ] **Record only** and **Stream and record** switch with a click, Tab and Space.
+- [ ] **Remember my choice** on: the choice is still there after a restart. Off: it starts on Record only.
+- [ ] **Quick check (1 minute)** gives a 1-minute test.
+- [ ] Stream and record with Twitch: the info box and the `?bandwidthtest=true` row appear; **Copy** copies it; after the test you're reminded to remove it.
+- [ ] Stream and record with YouTube: the Unlisted row appears. With Kick: **Measure my next real stream** is offered.
+- [ ] **Also running** lists what's open within about 3 seconds:
+  - [ ] Steam idle says Idle; Steam downloading something says Downloading.
+  - [ ] Spotify or a browser playing music says In Desktop Audio; paused says Fine.
+  - [ ] Discord says Fine.
+  - [ ] Nothing in the list shows a window title, song or page name.
+- [ ] The checklist ticks OBS connected, game running and Record as they happen.
+
+## 5. During the test
+
+- [ ] The countdown and bar run; at zero the heading changes to keep playing a few seconds, then to stop recording.
+- [ ] The tiles show GPU (or CPU), Encoder, Skipped frames and Game audio with a word under each.
+- [ ] The checklist ticks OBS recording, game running, game audio heard and two minutes of play.
+- [ ] **Hide to tray (keeps measuring)** hides the window; the tray shows testing; the notification (and sound, if on) arrives when it's time to stop.
+- [ ] **Stop the test** stops it.
+
+## 6. Test results
+
+- [ ] The headline is one plain sentence; with nothing wrong in the PC but something around it, it says "Your PC is ready. … around it aren't."
+- [ ] Chips show the test type, length, game and "Tested with … open".
+- [ ] **What else affected the test**:
+  - [ ] Steam downloading during a stream-and-record test with dropped frames: "Steam's download caused your dropped frames", and the main button says **Test again with Steam paused**.
+  - [ ] The same in a record-only test: "Steam was downloading during the test" (no blame for drops).
+  - [ ] Dropped frames with nothing downloading: "Nothing else on this PC caused the dropped frames."
+  - [ ] Music playing with Desktop Audio on: "Spotify was in your stream."
+  - [ ] Another recorder on the GPU encoder (for example GPU Screen Recorder): "… also used the GPU encoder."
+  - [ ] Programs that made no difference are listed as such.
+- [ ] Stream and record: **Upload during the test** shows the upload line, OBS upload, dropped, skipped and encoder users.
+- [ ] Record only: **This test** shows GPU, skipped, game FPS and encoder users, with the link to test streaming too.
+- [ ] After making a fix, the main button is **Check my changes**; the before-and-after card appears after the retest.
+- [ ] The viewer preview, details and test recording row still work.
+
+## 7. Fixes and Setup
+
+- [ ] Fixes go one at a time; changing the setting in OBS is noticed by itself.
+- [ ] **Show me where** draws the right place in OBS.
+- [ ] Setup (Alt+6) lists OBS, game and PC settings.
+- [ ] Advice matches your platform: Twitch 6000 kbps for 1080p60, YouTube 17000 (H.264) or 12000 (AV1/HEVC), Kick 8000. A 44.1 kHz sample rate isn't flagged.
+
+## 8. Live
+
+- [ ] Start streaming: Live opens by itself (if that's on) with the LIVE pill and clock.
+- [ ] Bitrate, Steady or Unsteady, and the graph with the dashed target line.
+- [ ] **Where it's going** lists each stream and the recording with Good or Check.
+- [ ] Unplug the network briefly: the amber message says it's your upload, not your PC, and a notification arrives (at most every 5 minutes).
+- [ ] End the stream: the summary appears in History.
+
+## 9. Keyboard and screen reader
+
+- [ ] Tab reaches every rail item, tile, test choice and button, with a visible lime focus ring.
+- [ ] Alt+1 … Alt+6 open Deck, Test, Fixes, Live, History, Setup. Ctrl+K and the search icon open command search. `?` lists shortcuts. Esc closes dialogs.
+- [ ] With Orca on: rail items read their names and which one is selected; test choices read as radio buttons, checked or not; checklist lines read "…, done" or "…, waiting"; tiles read their label, value and Good or Check; the ring reads "85 of 100, Ready".
+
+## 10. Appearance and comfort
+
+- [ ] Dark and light both look right; text is readable everywhere.
+- [ ] KDE: menus, text boxes and focus rings look at home. GNOME: the same.
+- [ ] While a game is in front, Preflight's CPU use in Help stays low; minimized, it doesn't redraw.
+
+## 11. Privacy
+
+- [ ] **Report a problem**: the report shows no home folder, user or PC name, IP or MAC address, stream key, scene or source names, window titles or song names.
+- [ ] `stream-preflight --report` includes the newest test and the last log lines, with the same things removed.
+- [ ] With the update check and speed test off, Preflight makes no network connections (check with `ss -tp` or a firewall log).
+
+## 12. Two PCs and the tray (if you have them)
+
+- [ ] Paired mode links with the 6-digit code; the gaming PC's readings appear.
+- [ ] The tray icon colour follows OBS not connected, ready, things to fix, testing and live.
+- [ ] Start at login and start in the tray work after a reboot.

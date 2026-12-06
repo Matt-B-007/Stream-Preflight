@@ -56,6 +56,14 @@ else
         need "clippy for the pinned Rust (rust-toolchain.toml)" "rustup" "run 'rustup toolchain install' in this folder"
     fi
 fi
+# The Linux window is Qt 6 with Kirigami. cxx-qt finds Qt through qmake6
+# (or the qmake named in QMAKE).
+qmake="${QMAKE:-qmake6}"
+if ! command -v "$qmake" >/dev/null 2>&1; then
+    need "Qt 6 (qmake6, for building the window)" "qt6-declarative" "your system's Qt 6 development packages (Qt Declarative)"
+elif [ ! -d "$("$qmake" -query QT_INSTALL_QML)/org/kde/kirigami" ]; then
+    need "Kirigami (KDE's QML components, for the window)" "kirigami" "your system's KDE Frameworks 6 Kirigami package"
+fi
 if ! command -v cargo-deny >/dev/null 2>&1; then
     need "cargo-deny (checks dependency licences; CI uses $DENY_CI_VERSION)" "cargo-deny" "cargo install cargo-deny --locked --version $DENY_CI_VERSION"
 fi
@@ -67,7 +75,7 @@ if ! command -v python3 >/dev/null 2>&1; then
 elif ! python3 -c 'import yaml' >/dev/null 2>&1; then
     need "PyYAML for Python 3 (checks the workflow files)" "python-yaml" "pip install pyyaml"
 fi
-for f in install.sh uninstall.sh get.sh scripts/*.sh tools/*; do
+for f in scripts/*.sh tools/*; do
     [ -f "$f" ] || continue
     if head -n 1 "$f" | grep -q bash && ! command -v bash >/dev/null 2>&1; then
         need "bash (some scripts use it)" "bash" "your system's bash package"
@@ -119,6 +127,19 @@ elif ! target/debug/stream-preflight --self-test --quick; then
     fail "self-test"
 fi
 
+step "Window check: open every page offscreen, fail on any QML problem"
+# A throwaway home, so your own settings and history are never touched.
+check_home="$(mktemp -d)"
+if [ ! -x target/debug/stream-preflight ]; then
+    fail "window check: the program wasn't built"
+elif ! env -u DISPLAY -u WAYLAND_DISPLAY -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_STATE_HOME \
+    HOME="$check_home" XDG_RUNTIME_DIR="$check_home" QT_QPA_PLATFORM=offscreen \
+    STREAM_PREFLIGHT_CHECK_WINDOW=1 STREAM_PREFLIGHT_API=http://127.0.0.1:1/offline \
+    timeout 120 target/debug/stream-preflight; then
+    fail "window check: QML problems (listed above as QML: ...)"
+fi
+rm -rf "$check_home"
+
 step "Dependency licences (cargo deny check licenses)"
 if ! cargo deny check licenses; then
     fail "a dependency's licence isn't on the allow-list in deny.toml"
@@ -129,7 +150,7 @@ step "Check shell scripts (sh -n or bash -n, then shellcheck $have)"
 if [ "$have" != "$SHELLCHECK_CI_VERSION" ]; then
     printf '  Note: CI uses shellcheck %s; this is %s, so findings may differ slightly.\n' "$SHELLCHECK_CI_VERSION" "$have"
 fi
-for f in install.sh uninstall.sh get.sh scripts/*.sh tools/*; do
+for f in scripts/*.sh tools/*; do
     [ -f "$f" ] || continue
     # Shell scripts only: a .sh name or a shell on the first line. A Python
     # tool in tools/ is not a shell script, so it's listed and left out.
@@ -146,6 +167,19 @@ for f in install.sh uninstall.sh get.sh scripts/*.sh tools/*; do
     if ! "$shell" -n "$f"; then
         fail "$f: $shell -n found a syntax error"
     elif ! shellcheck -s "$shell" "$f"; then
+        fail "$f: shellcheck findings"
+    fi
+done
+
+step "Check AUR PKGBUILDs (bash -n, then shellcheck)"
+for f in packaging/aur/*/PKGBUILD; do
+    [ -f "$f" ] || continue
+    printf '  %s\n' "$f"
+    # makepkg reads the package variables (SC2034: "appears unused") and
+    # sets srcdir and pkgdir itself (SC2154: "referenced but not assigned").
+    if ! bash -n "$f"; then
+        fail "$f: bash -n found a syntax error"
+    elif ! shellcheck -s bash -e SC2034,SC2154 "$f"; then
         fail "$f: shellcheck findings"
     fi
 done

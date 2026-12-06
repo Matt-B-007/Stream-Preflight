@@ -186,6 +186,8 @@ impl Role {
             _ => Role::One,
         }
     }
+    // Only the Windows window uses this (the Linux window passes role names as text).
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub fn as_str(self) -> &'static str {
         match self {
             Role::One => "one",
@@ -193,6 +195,8 @@ impl Role {
             Role::Streaming => "streaming",
         }
     }
+    // Only the Windows window uses this.
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub fn label(self) -> &'static str {
         match self {
             Role::One => "One PC for everything",

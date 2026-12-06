@@ -224,7 +224,6 @@ impl App {
             compare: None,
             tree_pf_open: true,
             show_all_fixes: false,
-            test_choice_open: false,
             settings_tab: 0,
             pairing: None,
             pairing_kind: "",
@@ -316,6 +315,10 @@ impl App {
             streams: Vec::new(),
             stream_sums: Vec::new(),
             stream_sel: 0,
+            also_now: Vec::new(),
+            also_next: 0.0,
+            also_rx: None,
+            also_net: None,
         };
         if pending_crashes > 0 {
             app.fail_banner = Some("Preflight closed unexpectedly last time.".into());
@@ -1293,6 +1296,7 @@ impl App {
                 .map(|o| o.enc_settings());
         }
         r.encodes_seen = std::mem::take(&mut self.encodes_seen);
+        r.mode = if r.streamed { "stream" } else { "record" }.to_string();
         if !r.encodes_seen.is_empty() {
             log::info!(
                 "Encodes seen during the test: {}",
@@ -1500,6 +1504,69 @@ impl App {
 
     /// Open fixes (not kept by the user): (important, optional).
     /// (to fix, optional): not kept as is, and not already changed this session.
+    /// Reads "Also running" every 3 seconds while the Start a test screen
+    /// is showing. Program names only; the work runs on the poll thread.
+    pub(super) fn poll_also(&mut self, ctx: &egui::Context, now: f64) {
+        if let Some(rx) = &self.also_rx
+            && let Ok((procs, audio, net)) = rx.try_recv()
+        {
+            self.also_rx = None;
+            let (mut rx_kbps, mut tx_kbps) = (0u32, 0u32);
+            if let Some((r, t)) = net {
+                if let Some((pr, pt, at)) = self.also_net {
+                    let dt = (now - at).max(0.5) as f32;
+                    rx_kbps = (r.saturating_sub(pr) as f32 * 8.0 / 1000.0 / dt) as u32;
+                    tx_kbps = (t.saturating_sub(pt) as f32 * 8.0 / 1000.0 / dt) as u32;
+                }
+                self.also_net = Some((r, t, now));
+            }
+            let game = self.current_game().unwrap_or_default().to_lowercase();
+            let audio = audio
+                .into_iter()
+                .filter(|a| game.is_empty() || !game.contains(a.as_str()))
+                .collect();
+            self.also_now = crate::alsorunning::scan(&crate::alsorunning::Now {
+                procs,
+                audio,
+                rx_kbps,
+                tx_kbps,
+                obs_tx_kbps: 0,
+            });
+        }
+        let measuring = self
+            .test_handle
+            .as_ref()
+            .is_some_and(|h| h.phase() == Phase::Measuring);
+        let showing = self.screen == Screen::Preflight && self.step == 2 && !measuring;
+        if !showing || self.also_rx.is_some() || now < self.also_next {
+            if showing {
+                theme::repaint_in(ctx, (((self.also_next - now).max(0.1)) * 1000.0) as u64);
+            }
+            return;
+        }
+        self.also_next = now + 3.0;
+        let (tx, rx) = channel::<AlsoReading>();
+        let c = ctx.clone();
+        let job: SysJob = Box::new(move |sys| {
+            let procs = crate::hardware::running_process_names(sys);
+            let audio = crate::alsorunning::playing_audio();
+            let net = crate::alsorunning::net_bytes();
+            let _ = tx.send((procs, audio, net));
+            c.request_repaint();
+        });
+        let job = match &self.poll_worker {
+            Some(w) => w.send(job).err().map(|e| e.0),
+            None => Some(job),
+        };
+        if let Some(job) = job
+            && let Some(w) = sys_worker()
+        {
+            let _ = w.send(job);
+            self.poll_worker = Some(w);
+        }
+        self.also_rx = Some(rx);
+    }
+
     pub(super) fn open_counts(&self) -> (usize, usize) {
         let open: Vec<&Issue> = self
             .analysis

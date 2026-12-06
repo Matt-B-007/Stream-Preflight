@@ -220,7 +220,9 @@ impl App {
     pub(super) fn page_header(&mut self, ui: &mut Ui, title: &str) {
         let (left, total) = self.fix_progress();
         let first_time = self.test.is_none() && self.st.game_memory.is_empty();
-        ui.horizontal(|ui| {
+        // The Test screen leads with its own card; no page title or dials.
+        if self.step != 2 {
+            ui.horizontal(|ui| {
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;
                 let (kick, head) = match self.step {
@@ -268,7 +270,8 @@ impl App {
                 }
             });
         });
-        ui.add_space(12.0);
+            ui.add_space(12.0);
+        }
         // One-time hint on the very first test.
         if self.step == 2 && first_time && !self.st.hints_seen.iter().any(|h| h == "first_test") {
             let mut got = false;

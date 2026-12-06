@@ -15,13 +15,21 @@ pub(super) fn loss_colour(pct: f32) -> Color32 {
     }
 }
 
-pub(super) fn out_line(ui: &mut Ui, name: &str, value: &str, note: &str) {
-    ui.add(egui::Separator::default().spacing(8.0));
+/// One output while live: its name, a line of numbers, and Good or Check.
+pub(super) fn output_row(ui: &mut Ui, name: &str, sub: &str, good: bool) {
+    ui.add(egui::Separator::default().spacing(10.0));
     ui.horizontal(|ui| {
-        ui.label(name);
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 1.0;
+            ui.label(RichText::new(name).color(pal().text));
+            ui.label(RichText::new(sub).monospace().size(12.0).color(pal().muted));
+        });
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.label(RichText::new(note).size(12.0).color(pal().muted));
-            ui.label(RichText::new(value).monospace());
+            if good {
+                theme::pill(ui, pal().success, pal().success_bg, "Good");
+            } else {
+                theme::pill(ui, pal().warn, pal().warn_bg, "Check");
+            }
         });
     });
 }
@@ -68,19 +76,6 @@ impl App {
     }
 }
 
-pub(super) fn alert_line(ui: &mut Ui, text: &str, col: Color32) {
-    ui.add_space(6.0);
-    egui::Frame::NONE
-        .fill(alpha(col, 22))
-        .stroke(egui::Stroke::new(1.0, alpha(col, 110)))
-        .corner_radius(egui::CornerRadius::same(10))
-        .inner_margin(egui::Margin::symmetric(12, 8))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.label(RichText::new(text).size(12.0));
-        });
-}
-
 /// The bitrate over time, with the target as a dashed line.
 pub(super) fn bitrate_graph(ui: &mut Ui, kbps: &[f32], target: Option<f32>, h: f32) {
     let w = ui.available_width();
@@ -104,7 +99,7 @@ pub(super) fn bitrate_graph(ui: &mut Ui, kbps: &[f32], target: Option<f32>, h: f
         .enumerate()
         .map(|(i, v)| egui::pos2(rect.min.x + i as f32 * rect.width() / (n - 1) as f32, y(*v)))
         .collect();
-    let fill = alpha(pal().success, 34);
+    let fill = alpha(pal().accent, 16);
     for pair in pts.windows(2) {
         p.add(egui::Shape::convex_polygon(
             vec![
@@ -128,10 +123,7 @@ pub(super) fn bitrate_graph(ui: &mut Ui, kbps: &[f32], target: Option<f32>, h: f
             x += 9.0;
         }
     }
-    p.add(egui::Shape::line(
-        pts,
-        egui::Stroke::new(2.0, theme::pal().success),
-    ));
+    p.add(egui::Shape::line(pts, egui::Stroke::new(2.0, pal().accent)));
 }
 
 impl App {
@@ -215,199 +207,271 @@ impl App {
         let platforms = if self.st.platforms.is_empty() {
             self.st.platform.name().to_string()
         } else {
-            self.st.platforms.join(" and ")
+            self.st.platforms.join(" + ")
         };
-        ui.label(theme::caps(
-            &format!("Live on {platforms}"),
-            12.0,
-            pal().bad,
-        ));
+        let game = self.current_game();
+        // The LIVE pill and clock, the verdict, and what's live where.
         ui.horizontal(|ui| {
-            let (r, _) = ui.allocate_exact_size(Vec2::splat(22.0), egui::Sense::hover());
-            let t = ui.input(|i| i.time) as f32;
-            // The halo breathes in step with the clock: one redraw a second.
-            let pulse = if (t as i64) % 2 == 0 { 1.0 } else { 0.35 };
-            ui.painter().circle_filled(
-                r.center(),
-                9.0 + pulse * 3.0,
-                alpha(pal().bad, (40.0 * (1.0 - pulse)) as u8 + 20),
-            );
-            ui.painter().circle_filled(r.center(), 7.0, pal().bad);
-            ui.label(
-                RichText::new(crate::streamwatch::fmt_t(l.elapsed))
-                    .monospace()
-                    .size(38.0)
-                    .color(pal().text),
-            );
-            theme::repaint_in(ui.ctx(), 1000);
-            ui.add_space(16.0);
             egui::Frame::NONE
-                .fill(alpha(vcol, 30))
-                .stroke(egui::Stroke::new(1.0, vcol))
-                .corner_radius(egui::CornerRadius::same(255))
-                .inner_margin(egui::Margin::symmetric(16, 6))
+                .fill(alpha(pal().bad, 26))
+                .stroke(egui::Stroke::new(1.0, alpha(pal().bad, 150)))
+                .corner_radius(egui::CornerRadius::same(99))
+                .inner_margin(egui::Margin::symmetric(14, 6))
                 .show(ui, |ui| {
-                    ui.label(theme::caps(verdict, 13.0, vcol));
+                    ui.horizontal(|ui| {
+                        let (r, _) =
+                            ui.allocate_exact_size(Vec2::splat(12.0), egui::Sense::hover());
+                        let t = ui.input(|i| i.time) as f32;
+                        // The halo breathes in step with the clock: one redraw a second.
+                        let pulse = if (t as i64) % 2 == 0 { 1.0 } else { 0.35 };
+                        ui.painter().circle_filled(
+                            r.center(),
+                            4.0 + pulse * 2.0,
+                            alpha(pal().bad, (40.0 * (1.0 - pulse)) as u8 + 20),
+                        );
+                        ui.painter().circle_filled(r.center(), 4.0, pal().bad);
+                        ui.label(theme::caps("Live", 12.0, pal().bad));
+                        ui.label(
+                            RichText::new(crate::streamwatch::fmt_t(l.elapsed))
+                                .monospace()
+                                .size(15.0)
+                                .color(pal().text),
+                        );
+                    });
                 });
-            ui.label(RichText::new(vline).color(pal().muted));
+            theme::repaint_in(ui.ctx(), 1000);
+            ui.label(
+                RichText::new(match &game {
+                    Some(g) => format!("{g} · {platforms}"),
+                    None => platforms.clone(),
+                })
+                .color(pal().text_soft),
+            );
+            ui.add_space(8.0);
+            theme::pill(ui, vcol, alpha(vcol, 30), verdict);
+            ui.label(RichText::new(vline).size(13.0).color(pal().muted));
         });
         ui.add_space(12.0);
-        // Four big numbers.
-        ui.horizontal(|ui| {
-            let gap = ui.spacing().item_spacing.x;
-            let w = ((ui.available_width() - gap * 3.0) / 4.0).max(150.0);
-            // Asked from OBS every 5 s while live (not the snapshot from before the stream).
-            let rec = self.live.as_ref().and_then(|l| l.rec.clone());
-            let (rec_value, rec_sub) = match &rec {
-                Some(r) if r.active && r.paused => (
-                    "Paused".to_string(),
-                    format!("Paused at {}", crate::streamwatch::fmt_t(r.seconds)),
+        // One plain message when something happened: what, and whose it is.
+        let outs: Vec<crate::obs::OutputInfo> = l
+            .outputs
+            .iter()
+            .filter(|o| o.total.unwrap_or(0) > 0)
+            .cloned()
+            .collect();
+        let worst_stream = outs
+            .iter()
+            .filter(|o| o.label != "Recording" && o.label != "Replay buffer")
+            .filter_map(|o| match (o.skipped, o.total) {
+                (Some(s), Some(t)) if t > 0 && s > 0 => Some((o, s, s as f32 * 100.0 / t as f32)),
+                _ => None,
+            })
+            .max_by(|a, b| a.2.total_cmp(&b.2));
+        let dip = target.and_then(|t| kbps.iter().rposition(|k| *k < t * 0.75));
+        let message: Option<(String, String)> = if dropped >= 0.5 {
+            let who = worst_stream
+                .map(|(o, s, _)| {
+                    format!(
+                        "{} has dropped {s} frames ({dropped:.1}%).",
+                        o.platform_hint
+                            .clone()
+                            .unwrap_or_else(|| "Your stream".into())
+                    )
+                })
+                .unwrap_or_else(|| format!("Your stream is dropping frames ({dropped:.1}%)."));
+            Some((
+                who,
+                "That's your upload, not your PC. If it keeps happening, lower the bitrate next time or use a cable instead of Wi-Fi.".into(),
+            ))
+        } else if skipped_now.unwrap_or(0.0) >= 0.5 {
+            Some((
+                format!("OBS is skipping frames ({:.1}%).", skipped_now.unwrap_or(0.0)),
+                "That's your PC: the encoder is falling behind because the game uses the whole GPU. Capping the game's frame rate helps.".into(),
+            ))
+        } else if let Some(i) = dip {
+            let ago = (kbps.len() - i) as f32;
+            let steady = kbps
+                .iter()
+                .rev()
+                .take(10)
+                .all(|k| target.map(|t| *k >= t * 0.85).unwrap_or(true));
+            Some((
+                format!(
+                    "Your bitrate dipped about {} ago.",
+                    crate::streamwatch::fmt_t(ago)
                 ),
-                Some(r) if r.active => (
-                    crate::streamwatch::fmt_t(r.seconds),
-                    r.kbps
-                        .map(|k| format!("Recording · about {:.0} Mbps", k / 1000.0))
-                        .unwrap_or_else(|| "Recording alongside the stream".into()),
-                ),
-                Some(_) => ("Off".to_string(), "Not recording".to_string()),
-                None => ("–".to_string(), "OBS didn't say".to_string()),
-            };
-            // (name, value, unit, note, sparkline, colour)
-            type Tile<'a> = (&'a str, String, &'a str, String, Vec<f32>, Color32);
-            let tiles: [Tile; 4] = [
-                (
-                    "Bitrate",
-                    kbps.last()
-                        .map(|k| format!("{k:.0}"))
-                        .unwrap_or_else(|| "–".into()),
-                    "kbps",
-                    target.map(|t| format!("Target {t:.0}")).unwrap_or_default(),
-                    kbps.iter().rev().take(60).rev().cloned().collect(),
-                    theme::pal().success,
-                ),
-                (
-                    "Dropped · internet",
-                    format!("{dropped:.2}"),
-                    "%",
-                    if dropped < 0.1 {
-                        "Your connection is steady".into()
-                    } else {
-                        "Frames lost on the way to the platform".into()
-                    },
-                    {
-                        let v: Vec<f32> = h.iter().filter_map(|p| p.skipped).collect();
-                        v[v.len().saturating_sub(60)..].to_vec()
-                    },
-                    loss_colour(dropped),
-                ),
-                (
-                    "Skipped · encoder",
-                    skipped_now
-                        .map(|v| format!("{v:.2}"))
-                        .unwrap_or_else(|| "–".into()),
-                    "%",
-                    if skipped_now.unwrap_or(0.0) < 0.1 {
-                        "The encoder is keeping up".into()
-                    } else {
-                        "The encoder is falling behind".into()
-                    },
-                    Vec::new(),
-                    loss_colour(skipped_now.unwrap_or(0.0)),
-                ),
-                ("Recording", rec_value, "", rec_sub, Vec::new(), pal().bad),
-            ];
-            for (label, value, unit, sub, series, col) in tiles {
-                egui::Frame::NONE
-                    .fill(pal().card)
-                    .stroke(egui::Stroke::new(1.0, pal().border))
-                    .corner_radius(egui::CornerRadius::same(14))
-                    .inner_margin(egui::Margin::symmetric(16, 12))
-                    .show(ui, |ui| {
-                        ui.set_width(w - 34.0);
-                        ui.vertical(|ui| {
-                            ui.label(theme::caps(label, 12.0, pal().muted));
-                            ui.horizontal(|ui| {
-                                // Lost-frame numbers take their level colour; the rest stay plain.
-                                let vcol = if label.starts_with("Dropped")
-                                    || label.starts_with("Skipped")
-                                {
-                                    col
-                                } else {
-                                    pal().text
-                                };
-                                ui.label(RichText::new(value).monospace().size(28.0).color(vcol));
-                                ui.label(RichText::new(unit).color(pal().muted));
-                                ui.with_layout(
-                                    egui::Layout::right_to_left(egui::Align::Center),
-                                    |ui| {
-                                        theme::sparkline(ui, &series, 56.0, 20.0, col);
-                                    },
-                                );
-                            });
-                            ui.label(RichText::new(sub).size(12.0).color(pal().text_soft));
-                        });
+                if steady {
+                    "It's steady again; nothing to do.".into()
+                } else {
+                    "If it keeps dipping, your upload is struggling: lower the bitrate a little next time.".into()
+                },
+            ))
+        } else {
+            None
+        };
+        if let Some((bold, rest)) = &message {
+            egui::Frame::NONE
+                .fill(pal().warn_bg)
+                .stroke(egui::Stroke::new(1.0, alpha(pal().warn, 130)))
+                .corner_radius(egui::CornerRadius::same(12))
+                .inner_margin(egui::Margin::symmetric(16, 12))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(theme::icon(crate::icons::INFO, 15.0).color(pal().warn));
+                        ui.label(RichText::new(bold).strong().color(pal().warn));
+                        ui.label(RichText::new(rest).color(pal().text_soft));
                     });
+                });
+            ui.add_space(12.0);
+        }
+        let steady_word = {
+            let recent: Vec<f32> = kbps.iter().rev().take(30).cloned().collect();
+            match target {
+                _ if recent.len() < 5 => None,
+                Some(t) if recent.iter().all(|k| *k >= t * 0.85) => Some(("Steady", pal().success)),
+                Some(_) => Some(("Unsteady", pal().warn)),
+                None => None,
+            }
+        };
+        let rec = l.rec.clone();
+        two_cols(ui, 0.62, |ui, col| {
+            if col == 0 {
+                theme::card(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(theme::caps("Bitrate, last 10 minutes", 12.0, pal().muted));
+                        if let Some((w, c)) = steady_word {
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    ui.label(RichText::new(w).size(13.0).color(c));
+                                },
+                            );
+                        }
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            RichText::new(
+                                kbps.last()
+                                    .map(|k| format!("{k:.0}"))
+                                    .unwrap_or_else(|| "–".into()),
+                            )
+                            .monospace()
+                            .size(40.0)
+                            .color(pal().text),
+                        );
+                        ui.label(RichText::new("kbps").size(16.0).color(pal().muted));
+                        if let Some(t) = target {
+                            ui.label(
+                                RichText::new(format!("· target {t:.0}"))
+                                    .size(13.0)
+                                    .color(pal().muted),
+                            );
+                        }
+                    });
+                    egui::Frame::NONE
+                        .fill(pal().inset)
+                        .corner_radius(egui::CornerRadius::same(8))
+                        .inner_margin(egui::Margin::symmetric(0, 8))
+                        .show(ui, |ui| {
+                            bitrate_graph(ui, &kbps, target, 150.0);
+                        });
+                });
+            } else {
+                theme::card(ui, |ui| {
+                    ui.label(RichText::new("Where it's going").size(16.0).strong());
+                    // Read from OBS every 10 s while live. Only outputs that
+                    // have sent frames: an idle replay buffer has nothing to show.
+                    if outs.is_empty() {
+                        theme::small(ui, "OBS will list each stream and recording here.");
+                    }
+                    for o in &outs {
+                        let (d, t) = (o.skipped.unwrap_or(0), o.total.unwrap_or(0));
+                        let pct = if t > 0 {
+                            d as f32 * 100.0 / t as f32
+                        } else {
+                            0.0
+                        };
+                        let is_rec = o.label == "Recording";
+                        let name = o.platform_hint.clone().unwrap_or_else(|| o.label.clone());
+                        let sub = match (&rec, is_rec) {
+                            (Some(r), true) => format!(
+                                "{}{}",
+                                crate::streamwatch::fmt_t(r.seconds),
+                                r.kbps
+                                    .map(|k| format!(" · about {:.0} Mbps", k / 1000.0))
+                                    .unwrap_or_default()
+                            ),
+                            _ => format!(
+                                "{d} {} · {pct:.2}%",
+                                if is_rec { "skipped" } else { "dropped" }
+                            ),
+                        };
+                        output_row(ui, &name, &sub, pct < 0.5);
+                    }
+                    if let Some(r) = rec.as_ref().filter(|r| r.active && r.paused) {
+                        theme::small(
+                            ui,
+                            format!(
+                                "Recording paused at {}",
+                                crate::streamwatch::fmt_t(r.seconds)
+                            ),
+                        );
+                    }
+                });
             }
         });
         ui.add_space(12.0);
-        ui.horizontal_top(|ui| {
-            let wide = (ui.available_width() * 0.62).max(360.0);
-            egui::Frame::NONE.fill(pal().card).stroke(egui::Stroke::new(1.0, pal().border)).corner_radius(egui::CornerRadius::same(16)).inner_margin(egui::Margin::symmetric(18, 14)).show(ui, |ui| {
-                ui.set_width(wide - 38.0);
-                ui.vertical(|ui| {
-                ui.horizontal(|ui| {
-                    ui.label(theme::caps("Bitrate · last 10 minutes", 12.0, pal().muted));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if target.is_some() {
-                            ui.label(RichText::new("dashed line: your target").size(12.0).color(pal().muted));
-                        }
-                    });
-                });
-                bitrate_graph(ui, &kbps, target, 150.0);
-                // Plain notes: only when something happened.
-                let dip = target.and_then(|t| kbps.iter().rposition(|k| *k < t * 0.75).map(|i| (i, t)));
-                if let Some((i, _)) = dip {
-                    let ago = (kbps.len() - i) as f32;
-                    let steady = kbps.iter().rev().take(10).all(|k| target.map(|t| *k >= t * 0.85).unwrap_or(true));
-                    alert_line(ui, &format!("Your bitrate dipped about {} ago{}", crate::streamwatch::fmt_t(ago), if steady { ". It's steady again; nothing to do." } else { ". If it keeps dipping, your upload is struggling: lower the bitrate a little next time." }), theme::pal().amber);
-                } else if dropped >= 0.5 {
-                    alert_line(ui, "Your internet is dropping frames. If it keeps happening, lower the bitrate next time or use a cable instead of Wi-Fi.", theme::pal().amber);
-                } else if skipped_now.unwrap_or(0.0) >= 0.5 {
-                    alert_line(ui, "The encoder is falling behind: the game is using the whole GPU. Capping the game's frame rate helps.", theme::pal().amber);
-                }
-                });
-            });
-            egui::Frame::NONE.fill(pal().card).stroke(egui::Stroke::new(1.0, pal().border)).corner_radius(egui::CornerRadius::same(16)).inner_margin(egui::Margin::symmetric(18, 14)).show(ui, |ui| {
-                ui.set_width(ui.available_width() - 2.0);
-                ui.vertical(|ui| {
-                ui.label(theme::caps("Each output", 12.0, pal().muted));
-                // Read from OBS every 10 s while live.
-                // Only outputs that have sent frames: an idle replay buffer has nothing to show.
-                let outs: Vec<&crate::obs::OutputInfo> =
-                    l.outputs.iter().filter(|o| o.total.unwrap_or(0) > 0).collect();
-                if outs.is_empty() {
-                    theme::small(ui, "OBS will list each stream and recording here.");
-                }
-                for o in outs {
-                    let pct = match (o.skipped, o.total) {
-                        (Some(s), Some(t)) if t > 0 => format!("{:.2}%", s as f32 * 100.0 / t as f32),
-                        _ => "–".into(),
-                    };
-                    out_line(ui, &o.platform_hint.clone().unwrap_or_else(|| o.label.clone()), &pct, "skipped");
-                }
-                // Only readings this PC gives; nothing at all if neither can be read.
-                if gpu.is_some() || enc.is_some() {
-                    ui.add_space(8.0);
-                    ui.label(theme::caps("This PC", 12.0, pal().muted));
-                }
-                if let Some(g) = gpu {
-                    out_line(ui, "GPU", &format!("{g:.0}%"), if g >= 95.0 { "maxed out" } else { "has room" });
-                }
-                if let Some(e) = enc {
-                    out_line(ui, "Encoder", &format!("{e:.0}%"), "busy");
-                }
-                });
-            });
+        // The four numbers that say whose problem it is.
+        let mut tiles: Vec<(&str, String, bool)> = vec![
+            (
+                "Dropped (network)",
+                format!("{dropped:.2}%"),
+                dropped >= 0.5,
+            ),
+            (
+                "Skipped (encoder)",
+                skipped_now
+                    .map(|v| format!("{v:.2}%"))
+                    .unwrap_or_else(|| "–".into()),
+                skipped_now.unwrap_or(0.0) >= 0.5,
+            ),
+        ];
+        if let Some(g) = gpu {
+            tiles.push(("GPU", format!("{g:.0}%"), g >= 95.0));
+        }
+        if let Some(e) = enc {
+            tiles.push(("Encoder chip", format!("{e:.0}%"), e >= 90.0));
+        }
+        ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
+            let gap = 12.0;
+            ui.spacing_mut().item_spacing.x = gap;
+            let n = tiles.len() as f32;
+            let w = ((ui.available_width() - gap * (n - 1.0)) / n).max(120.0);
+            for (label, value, warn) in &tiles {
+                ui.allocate_ui_with_layout(
+                    Vec2::new(w, 0.0),
+                    egui::Layout::top_down(egui::Align::Min),
+                    |ui| {
+                        egui::Frame::NONE
+                            .fill(pal().card)
+                            .stroke(egui::Stroke::new(1.0, pal().border))
+                            .corner_radius(egui::CornerRadius::same(12))
+                            .inner_margin(egui::Margin::symmetric(16, 12))
+                            .show(ui, |ui| {
+                                ui.set_width(w - 34.0);
+                                ui.label(theme::caps(label, 12.0, pal().muted));
+                                ui.label(
+                                    RichText::new(value).monospace().size(24.0).color(if *warn {
+                                        pal().warn
+                                    } else {
+                                        pal().text
+                                    }),
+                                );
+                            });
+                    },
+                );
+            }
         });
     }
 }

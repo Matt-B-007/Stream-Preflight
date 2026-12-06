@@ -9,7 +9,7 @@
 ## If it won't start
 
 - Run `stream-preflight --self-test` in a terminal and include what it prints.
-- After an update, you can go back to the version you had: `stream-preflight --rollback`.
+- Updates come from the AUR. To go back to an earlier version, use your package cache (for example `sudo pacman -U /var/cache/pacman/pkg/stream-preflight-bin-…`) or the `downgrade` tool.
 
 ## Questions and ideas
 

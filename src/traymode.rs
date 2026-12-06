@@ -115,7 +115,7 @@ pub fn run() {
         return;
     }
     let st = crate::config::Settings::load();
-    let ctx = eframe::egui::Context::default();
+    let ctx = crate::waker::Waker::default();
     let Some(mut tray) = Tray::start(ctx.clone()) else {
         // No tray on this desktop: there's nowhere to live without a window.
         log::warn!("No system tray found; opening the window instead");

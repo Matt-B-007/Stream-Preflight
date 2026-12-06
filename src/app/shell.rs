@@ -21,8 +21,8 @@ pub(super) fn status_chip(
     let inner = egui::Frame::NONE
         .fill(pal().card)
         .stroke(egui::Stroke::new(1.0, stroke))
-        .corner_radius(egui::CornerRadius::same(10))
-        .inner_margin(egui::Margin::symmetric(12, 7))
+        .corner_radius(egui::CornerRadius::same(99))
+        .inner_margin(egui::Margin::symmetric(13, 7))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 7.0;
@@ -60,27 +60,21 @@ pub(super) fn status_chip(
     resp
 }
 
-/// A sidebar row: icon, name and a short description, with a badge on the right.
-pub(super) fn nav_row(
+/// A rail item: the icon with its name under it, and a badge at the
+/// icon's top right. 52 px tall, the full width of the rail.
+pub(super) fn rail_item(
     ui: &mut Ui,
     icon: Icon,
     text: &str,
-    sub: &str,
     selected: bool,
     badge: Badge,
 ) -> egui::Response {
-    let h = if sub.is_empty() { 36.0 } else { 46.0 };
     let (rect, resp) =
-        ui.allocate_exact_size(Vec2::new(ui.available_width(), h), egui::Sense::click());
+        ui.allocate_exact_size(Vec2::new(ui.available_width(), 54.0), egui::Sense::click());
     let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
     let p = ui.painter();
     if selected {
-        p.rect_filled(rect, egui::CornerRadius::same(10), alpha(pal().accent, 30));
-        p.rect_filled(
-            egui::Rect::from_min_size(rect.min, Vec2::new(3.0, rect.height())),
-            egui::CornerRadius::same(2),
-            pal().accent,
-        );
+        p.rect_filled(rect, egui::CornerRadius::same(10), pal().accent_bg);
     } else if resp.hovered() {
         p.rect_filled(rect, egui::CornerRadius::same(10), pal().control);
     }
@@ -93,66 +87,52 @@ pub(super) fn nav_row(
         );
     }
     let col = if selected {
-        pal().text
+        pal().accent
     } else {
         pal().text_soft
     };
-    paint_icon(p, egui::pos2(rect.min.x + 22.0, rect.center().y), icon, col);
-    let tx = rect.min.x + 44.0;
-    if sub.is_empty() {
-        p.text(
-            egui::pos2(tx, rect.center().y),
-            egui::Align2::LEFT_CENTER,
-            text,
-            egui::FontId::proportional(15.0),
-            col,
-        );
-    } else {
-        p.text(
-            egui::pos2(tx, rect.center().y - 8.0),
-            egui::Align2::LEFT_CENTER,
-            text,
-            egui::FontId::proportional(15.0),
-            col,
-        );
-        p.text(
-            egui::pos2(tx, rect.center().y + 10.0),
-            egui::Align2::LEFT_CENTER,
-            sub,
-            egui::FontId::proportional(12.0),
-            pal().muted,
-        );
-    }
-    let bx = rect.max.x - 16.0;
+    let ic = egui::pos2(rect.center().x, rect.min.y + 20.0);
+    paint_icon(p, ic, icon, col);
+    p.text(
+        egui::pos2(rect.center().x, rect.min.y + 40.0),
+        egui::Align2::CENTER_CENTER,
+        text,
+        egui::FontId::proportional(11.5),
+        if selected { pal().accent } else { pal().muted },
+    );
+    let b = egui::pos2(ic.x + 13.0, ic.y - 8.0);
     match badge {
         Badge::None => {}
         Badge::Count(n) => {
-            let c = egui::pos2(bx - 2.0, rect.center().y);
-            p.circle_filled(c, 10.0, theme::pal().amber);
+            p.circle_filled(b, 8.0, theme::pal().amber);
             p.text(
-                c,
+                b,
                 egui::Align2::CENTER_CENTER,
-                n.min(99).to_string(),
-                egui::FontId::monospace(11.0),
+                n.min(9).to_string(),
+                egui::FontId::monospace(10.0),
                 theme::DARK.on_fill, // dark ink on the amber badge, both themes
             );
         }
         Badge::Tick => {
-            let b = egui::pos2(bx, rect.center().y);
             p.add(egui::Shape::line(
                 vec![
-                    egui::pos2(b.x - 5.0, b.y),
-                    egui::pos2(b.x - 1.5, b.y + 3.5),
-                    egui::pos2(b.x + 5.0, b.y - 3.5),
+                    egui::pos2(b.x - 4.0, b.y),
+                    egui::pos2(b.x - 1.0, b.y + 3.0),
+                    egui::pos2(b.x + 4.0, b.y - 3.0),
                 ],
                 egui::Stroke::new(2.0, theme::pal().success),
             ));
         }
         Badge::Dot(dc) => {
-            p.circle_filled(egui::pos2(bx, rect.center().y), 4.5, dc);
+            p.circle_filled(b, 4.5, dc);
         }
     }
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text));
+    // Screen readers hear which page is open.
+    resp.widget_info(|| {
+        let mut w = egui::WidgetInfo::labeled(egui::Role::Button, true, text);
+        w.selected = Some(selected);
+        w
+    });
     resp
 }
 
@@ -284,22 +264,18 @@ impl App {
     }
 
     /// In a narrow window the sidebar drops its second lines to leave room for the page.
-    pub(super) fn sidebar_compact(width: f32) -> bool {
-        width < 1100.0
-    }
+    /// The rail is the same narrow width in every window size.
+    pub(super) const RAIL_WIDTH: f32 = 84.0;
 
     pub(super) fn ui_sidebar(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
-        let compact = Self::sidebar_compact(ctx.content_rect().width());
         let mut go_to: Option<Screen> = None;
         let mut step_to: Option<u8> = None;
         let on_pf = self.screen == Screen::Preflight;
         let test_done = self.test.is_some() || self.returning;
         let live = self.live.is_some();
-        let update_line =
-            matches!(&self.update_result, Some(Ok(u)) if u.newer && self.update_done.is_none());
 
-        // Five places: Home, Test, Fixes, Live, History. Game and style live in the top bar.
+        // Deck, Test, Fixes, Live, History, Setup. Game and style live in the top bar.
         let home_here = matches!(self.screen, Screen::Home | Screen::Setup)
             || (on_pf && (self.step == 4 || self.step < 2));
         let test_here = on_pf && self.step == 2;
@@ -319,26 +295,19 @@ impl App {
         } else {
             Badge::None
         };
-        let live_sub = match &self.live {
+        let live_hover = match &self.live {
             Some(l) => format!("Live · {}", crate::streamwatch::fmt_t(l.elapsed)),
             None => "While you stream".to_string(),
         };
-        let sub = |s: &str| {
-            if compact {
-                String::new()
-            } else {
-                s.to_string()
-            }
-        };
-        draw_logo(ui, 36.0);
-        ui.add_space(16.0);
-        ui.spacing_mut().item_spacing.y = 3.0;
-        // (icon, name, second line, here, badge, shortcut)
+        ui.vertical_centered(|ui| draw_logo(ui, 40.0));
+        ui.add_space(14.0);
+        ui.spacing_mut().item_spacing.y = 4.0;
+        // (icon, name, what it's for, here, badge, shortcut)
         let rows = [
             (
                 Icon::Home,
-                "Home",
-                sub("Your overview"),
+                "Deck",
+                "Your overview".to_string(),
                 home_here,
                 Badge::None,
                 1u8,
@@ -346,7 +315,7 @@ impl App {
             (
                 Icon::Test,
                 "Test",
-                sub("Before you stream"),
+                "Before you stream".to_string(),
                 test_here,
                 if test_done { Badge::Tick } else { Badge::None },
                 2,
@@ -354,23 +323,15 @@ impl App {
             (
                 Icon::Fix,
                 "Fixes",
-                sub("What to fix"),
+                "What to fix".to_string(),
                 fix_here,
                 fix_badge,
                 3,
             ),
             (
-                Icon::Setup,
-                "Your setup",
-                sub("OBS and game settings"),
-                self.screen == Screen::Results,
-                Badge::None,
-                6,
-            ),
-            (
                 Icon::Live,
                 "Live",
-                sub(&live_sub),
+                live_hover,
                 self.screen == Screen::InFlight,
                 live_badge,
                 4,
@@ -378,18 +339,23 @@ impl App {
             (
                 Icon::History,
                 "History",
-                sub("After you stream"),
+                "After you stream".to_string(),
                 hist_here,
                 Badge::None,
                 5,
             ),
+            (
+                Icon::Setup,
+                "Setup",
+                "Your OBS and game settings".to_string(),
+                self.screen == Screen::Results,
+                Badge::None,
+                6,
+            ),
         ];
-        for (icon, name, second, here, badge, key) in rows {
-            if key == 2 {
-                ui.add_space(8.0);
-            }
-            let r = nav_row(ui, icon, name, &second, here, badge)
-                .on_hover_text(format!("{name} (Alt+{key})"));
+        for (icon, name, what, here, badge, key) in rows {
+            let r = rail_item(ui, icon, name, here, badge)
+                .on_hover_text(format!("{name}: {what} (Alt+{key})"));
             if r.clicked() {
                 match key {
                     1 => go_to = Some(Screen::Home),
@@ -405,33 +371,28 @@ impl App {
             }
         }
         // Settings and Help are top right (the gear and the ? menu), not here.
-        let rest = ui.available_height() - if update_line { 64.0 } else { 40.0 };
+        let rest = ui.available_height() - 34.0;
         if rest > 0.0 {
             ui.add_space(rest);
         }
-        ui.add_space(6.0);
-        if let Some(Ok(u)) = &self.update_result
-            && update_line
-        {
-            let l = format!("v{} available", u.latest);
-            if ui
-                .add(
-                    egui::Button::new(RichText::new(l).size(12.0).color(pal().accent)).frame(false),
-                )
-                .on_hover_text("See what's new and update")
-                .clicked()
-            {
-                self.update_dialog = true;
+        // The version, on two short lines so it fits the rail.
+        let v = crate::util::VERSION;
+        let (num, pre) = v.split_once('-').unwrap_or((v, ""));
+        ui.vertical_centered(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            for line in [format!("v{num}"), pre.to_string()] {
+                if !line.is_empty() {
+                    ui.label(
+                        RichText::new(line)
+                            .size(10.0)
+                            .monospace()
+                            .color(pal().muted),
+                    );
+                }
             }
-        }
-        ui.label(
-            RichText::new(format!("v{}", crate::util::VERSION))
-                .size(12.0)
-                .monospace()
-                .color(pal().muted),
-        );
+        });
 
-        // Keyboard: Alt+1..6 = Home, Test, Fixes, Live, History, Your setup.
+        // Keyboard: Alt+1..6 = Deck, Test, Fixes, Live, History, Setup.
         let keys = ctx.input_mut(|i| {
             let mut k = None;
             for (n, key) in [
@@ -1136,6 +1097,16 @@ impl App {
             .unwrap_or(false);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
+            // The app's name, as in the window title, when there's room for it.
+            if ui.available_width() > 900.0 {
+                ui.label(
+                    RichText::new("Stream Preflight")
+                        .size(16.0)
+                        .family(theme::title_family())
+                        .strong(),
+                );
+                ui.add_space(10.0);
+            }
             let (otext, osub) = if connected {
                 ("OBS connected".to_string(), String::new())
             } else if pw_needed {
@@ -1268,6 +1239,17 @@ impl App {
                     .frame(false),
             )
             .on_hover_text("Help (?)");
+        let search = ui
+            .add(egui::Button::new(theme::icon(crate::icons::SEARCH, 18.0)).frame(false))
+            .on_hover_text("Find a page or command (Ctrl+K)");
+        search.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::Role::Button, true, "Find a page or command")
+        });
+        if search.clicked() {
+            self.command_open = true;
+            self.command_query.clear();
+            self.command_pick = 0;
+        }
         help.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Help"));
         egui::Popup::menu(&help)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClick)

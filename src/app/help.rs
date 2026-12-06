@@ -667,7 +667,7 @@ impl App {
                 "The upload test failed",
                 &[
                     "Preflight sends a few short bursts of data to measure your upload. A firewall, VPN or busy connection can stop it.",
-                    "Pause big downloads or uploads and try again: run the network test again from Your setup.",
+                    "Pause big downloads or uploads and try again: run the network test again from Setup.",
                     "For a real Twitch measurement, add ?bandwidthtest=true to your stream key and stream for a minute. Remove it afterwards: Preflight reminds you.",
                 ],
             ),
@@ -735,7 +735,7 @@ impl App {
             egui::CollapsingHeader::new(RichText::new("Using Preflight with the keyboard").strong()).id_salt("help-keys").show(ui, |ui| {
                 theme::small(ui, "• Tab and Shift+Tab move between buttons; Enter or Space presses the one that's outlined.");
                 theme::small(ui, "• Ctrl+Enter does the Next step shown at the bottom.");
-                theme::small(ui, "• Alt+1 Home, Alt+2 Test, Alt+3 Fixes, Alt+4 Live, Alt+5 History, Alt+6 Your setup.");
+                theme::small(ui, "• Alt+1 Deck, Alt+2 Test, Alt+3 Fixes, Alt+4 Live, Alt+5 History, Alt+6 Setup.");
                 theme::small(ui, "• Ctrl+K searches pages and commands, Ctrl+, opens Settings, ? lists every shortcut, Ctrl+Q quits.");
                 theme::small(ui, "• Every colour also has a word next to it (Change, Keep, OK, Great…), so nothing depends on colour alone.");
             });
@@ -746,7 +746,7 @@ impl App {
             ui.label("1. Test while you play: start your game, press Record in OBS and play for 2 minutes. Preflight measures by itself.");
             ui.label("2. Fix what matters: one change at a time, grouped by where you make it (OBS, your game, your PC). Preflight notices when you've changed it. Keep anything you'd rather not change.");
             ui.label("3. Ready to go live: a short checklist that ticks itself.");
-            ui.label("Your setup (from Home) shows every setting at a glance: what it is now, what to change, and why. History tells you how each stream went.");
+            ui.label("Setup (in the rail on the left) shows every setting at a glance: what it is now, what to change, and why. History tells you how each stream went.");
             theme::small(
                 ui,
                 "Preflight only reads settings files and system stats. It never edits game or OBS settings, never touches a running game, and never controls OBS.",

@@ -242,7 +242,7 @@ pub struct App {
     compare: Option<Compare>,
     tree_pf_open: bool,
     show_all_fixes: bool,
-    test_choice_open: bool,
+
     settings_tab: u8,
     pairing: Option<crate::pairing::Pairing>,
     /// "host" (streaming PC) or "client" (gaming PC) for the running pairing.
@@ -365,7 +365,17 @@ pub struct App {
     /// Each past stream's summary, same order as `streams`.
     stream_sums: Vec<crate::streamwatch::PostFlight>,
     stream_sel: usize,
+    /// "Also running" before a test: the latest reading and when the next is due.
+    also_now: Vec<crate::alsorunning::Seen>,
+    also_next: f64,
+    also_rx: Option<std::sync::mpsc::Receiver<AlsoReading>>,
+    /// The PC's network byte counters at the last reading, and when.
+    also_net: Option<(u64, u64, f64)>,
 }
+
+/// One "Also running" reading from the poll thread: process names with CPU,
+/// programs playing sound, and the network byte counters.
+type AlsoReading = (Vec<(String, f32)>, Vec<String>, Option<(u64, u64)>);
 
 // ---------------------------------------------------------------------------
 
@@ -377,6 +387,7 @@ impl eframe::App for App {
         self.tray_logic(ctx);
         let t_now = ctx.input(|i| i.time);
         self.track_readings(t_now);
+        self.poll_also(ctx, t_now);
         if self.screen == Screen::Help && t_now >= self.own_next {
             // Every 15 s is plenty for a line of text, and keeps Help idle.
             self.own_next = t_now + 15.0;
@@ -518,14 +529,13 @@ impl eframe::App for App {
             self.ui_toast(&ctx);
             return;
         }
-        let compact = Self::sidebar_compact(ctx.content_rect().width());
         egui::Panel::left("menu")
-            .exact_size(if compact { 184.0 } else { 236.0 })
+            .exact_size(Self::RAIL_WIDTH)
             .resizable(false)
             .frame(
                 egui::Frame::NONE
                     .fill(pal().sidebar)
-                    .inner_margin(egui::Margin::same(16))
+                    .inner_margin(egui::Margin::symmetric(8, 16))
                     .stroke(egui::Stroke::new(1.0, pal().border)),
             )
             .show(ui, |ui| self.ui_sidebar(ui));
@@ -539,29 +549,33 @@ impl eframe::App for App {
             }))
             .show(ui, |ui| self.ui_status_bar(ui));
         let strip = self.readings();
-        egui::Panel::bottom("next-bar")
-            .resizable(false)
-            .frame(
-                egui::Frame::NONE
-                    .fill(pal().card)
-                    .inner_margin(egui::Margin {
-                        left: 24,
-                        right: 14,
-                        top: 10,
-                        bottom: 10,
-                    })
-                    .outer_margin(egui::Margin {
-                        left: 24,
-                        right: 24,
-                        top: 6,
-                        bottom: 16,
-                    })
-                    .corner_radius(egui::CornerRadius::same(16))
-                    .stroke(egui::Stroke::new(1.0, pal().border)),
-            )
-            .show(ui, |ui| self.ui_next_bar(ui));
-        if let Some(tiles) =
-            strip.filter(|_| matches!(self.screen, Screen::Preflight | Screen::Results))
+        // The Deck's hero card already says what to do next.
+        let test_screen = self.screen == Screen::Preflight && self.step == 2;
+        if self.screen != Screen::Home && !test_screen {
+            egui::Panel::bottom("next-bar")
+                .resizable(false)
+                .frame(
+                    egui::Frame::NONE
+                        .fill(pal().card)
+                        .inner_margin(egui::Margin {
+                            left: 24,
+                            right: 14,
+                            top: 10,
+                            bottom: 10,
+                        })
+                        .outer_margin(egui::Margin {
+                            left: 24,
+                            right: 24,
+                            top: 6,
+                            bottom: 16,
+                        })
+                        .corner_radius(egui::CornerRadius::same(16))
+                        .stroke(egui::Stroke::new(1.0, pal().border)),
+                )
+                .show(ui, |ui| self.ui_next_bar(ui));
+        }
+        if let Some(tiles) = strip
+            .filter(|_| matches!(self.screen, Screen::Preflight | Screen::Results) && !test_screen)
         {
             egui::Panel::top("readings")
                 .resizable(false)
