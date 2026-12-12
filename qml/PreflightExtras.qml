@@ -9,10 +9,12 @@ ColumnLayout {
     readonly property var e: Store.page.extras || ({})
     Layout.fillWidth: true
     spacing: 10
-    visible: !!(e.obs_missing || e.switch || e.welcome)
+    // The problem line above the page already says when OBS is unreachable.
+    readonly property bool obsMissing: !!e.obs_missing && !Store.shell.problem
+    visible: obsMissing || !!e.switch || !!e.welcome
 
     Banner {
-        visible: !!ex.e.obs_missing
+        visible: ex.obsMissing
         tone: "warn"
         title: "Connect OBS first"
         text: ex.e.obs_missing || ""
@@ -31,13 +33,13 @@ ColumnLayout {
             id: sw
             anchors.fill: parent
             anchors.margins: 14
-            Body { text: ex.e.switch ? ex.e.switch.head : ""; strong: true; size: 16; color: Theme.text; Layout.fillWidth: true }
+            Body { text: ex.e.switch?.head ?? ""; strong: true; size: 16; color: Theme.text; Layout.fillWidth: true }
             Flow {
                 Layout.fillWidth: true
                 spacing: 8
-                SoftButton { text: ex.e.switch ? ex.e.switch.test : ""; onClicked: Store.act("switch_test") }
-                SoftButton { visible: !!(ex.e.switch && ex.e.switch.saved); text: ex.e.switch && ex.e.switch.saved ? ex.e.switch.saved : ""; onClicked: Store.act("switch_show") }
-                SoftButton { text: ex.e.switch ? ex.e.switch.keep : ""; onClicked: Store.act("switch_keep") }
+                SoftButton { text: ex.e.switch?.test ?? ""; onClicked: Store.act("switch_test") }
+                SoftButton { visible: !!ex.e.switch?.saved; text: ex.e.switch && ex.e.switch.saved ? ex.e.switch.saved : ""; onClicked: Store.act("switch_show") }
+                SoftButton { text: ex.e.switch?.keep ?? ""; onClicked: Store.act("switch_keep") }
             }
         }
     }
@@ -53,8 +55,8 @@ ColumnLayout {
             anchors.fill: parent
             anchors.margins: 14
             Body { text: "Welcome back. Nothing has changed since your last test."; strong: true; color: Theme.text; Layout.fillWidth: true }
-            Body { text: ex.e.welcome ? ex.e.welcome.text : ""; Layout.fillWidth: true }
-            Body { visible: !!(ex.e.welcome && ex.e.welcome.open); text: ex.e.welcome && ex.e.welcome.open ? ex.e.welcome.open : ""; color: Theme.warn; Layout.fillWidth: true }
+            Body { text: ex.e.welcome?.text ?? ""; Layout.fillWidth: true }
+            Body { visible: !!ex.e.welcome?.open; text: ex.e.welcome && ex.e.welcome.open ? ex.e.welcome.open : ""; color: Theme.warn; Layout.fillWidth: true }
             SoftButton { text: "Quick re-check"; onClicked: Store.act("quick_recheck") }
         }
     }

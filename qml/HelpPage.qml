@@ -7,7 +7,7 @@ ColumnLayout {
     id: hp
     spacing: 12
     // Only this page's data: while the page changes, the old page sees an empty one.
-    readonly property var p: Store.s.screen === "help" ? (Store.s.page || ({})) : ({})
+    readonly property var p: Store.view.screen === "help" ? (Store.view.page || ({})) : ({})
 
     Caps { text: "Help"; tint: Theme.accent }
     Body { text: "How can we help?"; titleFont: true; size: 22; color: Theme.text }
@@ -63,11 +63,5 @@ ColumnLayout {
             }
         }
     }
-    Fold {
-        title: "Where Preflight keeps its files"
-        Repeater {
-            model: p.folders || []
-            delegate: Body { required property string modelData; text: modelData; monoFont: true; size: 12; color: Theme.muted; Layout.fillWidth: true }
-        }
-    }
+    LinkButton { text: "Where Preflight keeps its files (Settings › Privacy & data)"; size: 13; onClicked: Store.act("settings_tab", 3) }
 }

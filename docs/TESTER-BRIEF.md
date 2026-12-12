@@ -1,4 +1,4 @@
-# Tester brief: Stream Preflight beta.15
+# Tester brief: Stream Preflight beta.17
 
 Thanks for helping. This is the last beta before 1.0. Everything planned for 1.0 is in it, and the window is new: it's now built with KDE's Kirigami. This round is about finding what's wrong, confusing or missing, especially anything the new window broke.
 
@@ -6,9 +6,18 @@ Thanks for helping. This is the last beta before 1.0. Everything planned for 1.0
 
 Stream Preflight checks your game, OBS and PC before you go live. You play for two minutes while OBS records; Preflight measures, then tells you the one thing to change next and where. It only reads settings. It never changes them, never controls OBS and never touches the game.
 
-## What's new in beta.15
+## What's new since beta.14
 
-- **A new window**, built with Kirigami on Qt 6 (KDE's own toolkit). Every screen is redone in it: the Deck, Test, Fixes, Live, History, Setup, Settings, Help and the pop-ups. The tests, measurements and fixes inside are the same as in beta.14.
+Beta.17 has the **simpler layout**: the same checks and advice, in fewer places. Please say if anything you used before is now hard to find.
+
+- **Five pages:** Deck, Test, Fixes, Live, History. Setup is now **Details**. The Ready page is gone: the Deck tells you when you're ready, with a last look before you go live.
+- **Fixes moves on by itself** when it sees the change in OBS, and ends on the Deck.
+- **One problem line** in the same place on every page (OBS not reachable, a test waiting).
+- **Settings** has six tabs; how you stream is in Settings › General (or click the game in the top bar for one game).
+
+Earlier in this round (beta.15):
+
+- **A new window**, built with Kirigami on Qt 6 (KDE's own toolkit). Every screen is redone in it. The tests, measurements and fixes inside are the same as in beta.14.
 - **Install and update from the AUR** (`stream-preflight-bin`). The one-line installer and the self-updater are gone.
 
 Please compare with beta.14 if you used it: anything missing, in the wrong place, hard to read, or that doesn't respond to a click or a key is worth a report.

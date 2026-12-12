@@ -257,7 +257,17 @@ impl App {
             "toast_undo" => self.run_undo(ctx),
             "toast_close" => self.finish_toast(),
             // ---- Fixes
-            "fix" => self.fix_act(ctx, arg),
+            "fix" => {
+                self.fix_act(ctx, arg);
+                // The last one done and nothing important skipped: back to the Deck.
+                if self.screen == Screen::Preflight
+                    && self.step == 3
+                    && arg != "report"
+                    && self.fixes_finished()
+                {
+                    self.set_step(4);
+                }
+            }
             "toggle_fix_list" => self.show_all_fixes = !self.show_all_fixes,
             // ---- Ready to go live
             "ack" => {
@@ -494,6 +504,10 @@ impl App {
                 self.toast_undo(ctx, "Unpaired", undo);
             }
             // ---- Help and dialogs
+            "help_open" => {
+                self.help_open = arg.parse().ok();
+                self.go(Screen::Help);
+            }
             "help_toggle" => {
                 let i = arg.parse().ok();
                 self.help_open = if self.help_open == i { None } else { i };
@@ -590,7 +604,7 @@ impl App {
                 self.stream_sel = 0;
                 self.go(Screen::PostFlight);
             }
-            "setup" => self.go(Screen::Results),
+            "setup" | "details" => self.go(Screen::Results),
             "settings" => self.go(Screen::Settings),
             "help" => self.go(Screen::Help),
             _ => {}

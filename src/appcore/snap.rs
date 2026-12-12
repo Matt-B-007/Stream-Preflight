@@ -33,7 +33,8 @@ impl App {
         let page = match (self.screen, self.step) {
             (Screen::Home, _) => self.snap_deck(),
             (Screen::Preflight, 3) => self.snap_fixes(),
-            (Screen::Preflight, 4) => self.snap_ready(),
+            // Fixes ends on the Deck: "Ready to go live" lives there now.
+            (Screen::Preflight, 4) => self.snap_deck(),
             (Screen::Preflight, _) => self.snap_test(),
             (Screen::InFlight, _) => self.snap_live(),
             (Screen::Results, _) => self.snap_setup_page(),
@@ -43,10 +44,25 @@ impl App {
             (Screen::Setup, _) => self.snap_get_started(now),
         };
         v["page"] = page;
+        // Details carries the last test's numbers (the test result keeps it short).
+        if self.screen == Screen::Results {
+            let d = self.snap_test_done();
+            v["page"]["last_test"] = if d.is_null() {
+                Value::Null
+            } else {
+                json!({"numbers": d["numbers"], "details": d["details"], "notes": d["notes"]})
+            };
+        }
+        if v["shell"]["problem"].is_null() && v["page"]["still_waiting"] == true {
+            let no_game = !self.games.iter().any(|g| g.running);
+            v["shell"]["problem"] = json!({"tone": "warn",
+                "text": if no_game { "The test is waiting: start your game, then press Record in OBS." } else { "The test is waiting for OBS to record: look for a red Record button and a running timer." },
+                "button": ["Why?", "help_open", "2"]});
+        }
         if self.screen == Screen::Preflight {
             v["page"]["extras"] = self.snap_preflight_extras();
         }
-        // The readings strip, above Fixes, Ready and Your setup.
+        // The readings strip, above Fixes and Details.
         let test_screen = self.screen == Screen::Preflight && self.step == 2;
         if matches!(self.screen, Screen::Preflight | Screen::Results) && !test_screen {
             v["readings"] = match self.readings() {
@@ -92,8 +108,8 @@ impl App {
             let when = self.st.last_preflight.as_ref().map(|l| history::fmt_time(l.time)).unwrap_or_default();
             let (imp, opt) = self.open_counts();
             json!({
-                "text": format!("Same game, settings and OBS scene as {when}, so you can go straight to Ready to go live."),
-                "open": if imp + opt > 0 { Some(format!("Still open from last time: {}. Click Fix to go through them.", count_words(imp, opt))) } else { None },
+                "text": format!("Same game, settings and OBS scene as {when}, so there is no need to test again."),
+                "open": if imp + opt > 0 { Some(format!("Still open from last time: {}. Fixes goes through them.", count_words(imp, opt))) } else { None },
             })
         });
         let obs_missing = (!self.obs_connected() && self.step <= 3).then_some(if self.step == 2 {
@@ -132,14 +148,13 @@ impl App {
         let here = |s: &str| -> bool {
             match s {
                 "deck" => {
-                    matches!(self.screen, Screen::Home | Screen::Setup)
+                    matches!(self.screen, Screen::Home | Screen::Setup | Screen::Results)
                         || (on_pf && (self.step == 4 || self.step < 2))
                 }
                 "test" => on_pf && self.step == 2,
                 "fixes" => on_pf && self.step == 3,
                 "live" => self.screen == Screen::InFlight,
                 "history" => self.screen == Screen::PostFlight,
-                "setup" => self.screen == Screen::Results,
                 _ => false,
             }
         };
@@ -170,12 +185,6 @@ impl App {
                 "history",
                 "History",
                 "After you stream",
-                json!({"kind": "none"}),
-            ),
-            (
-                "setup",
-                "Setup",
-                "Your OBS and game settings",
                 json!({"kind": "none"}),
             ),
         ]
@@ -246,7 +255,6 @@ impl App {
             }
             _ => None,
         };
-        let next = self.next_button().map(|(l, _)| l);
         json!({
             "version": crate::util::VERSION,
             "obs": {
@@ -256,9 +264,9 @@ impl App {
             },
             "game": {"name": game.clone().unwrap_or_else(|| "No game running".into()),
                      "running": running,
+                     // How you stream for this game (the top bar's game menu changes it).
+                     "style": game.as_ref().map(|_| format!("{:?}", self.st.style)),
                      "choices": games.iter().filter(|g| Some(*g) != game.as_ref()).collect::<Vec<_>>()},
-            "style": style_label(self.st.style),
-            "platforms": platforms_text(&self.st, " + "),
             "live": self.live.as_ref().map(|l| crate::streamwatch::fmt_t(l.elapsed)),
             "rail": rail,
             "banner": banner,
@@ -266,9 +274,7 @@ impl App {
             "scan": scan,
             "toast": toast,
             "update": update,
-            "next": {"line": self.next_line(), "button": next,
-                      "show": !matches!(self.screen, Screen::Home | Screen::Setup)
-                          && !(self.screen == Screen::Preflight && self.step == 2)},
+            "problem": self.problem(connected, pw_needed),
             "theme": match self.st.theme {
                 crate::config::ThemeChoice::Dark => "dark",
                 crate::config::ThemeChoice::Light => "light",
@@ -286,8 +292,29 @@ impl App {
     // -----------------------------------------------------------------------
     // Deck
 
-    fn snap_deck(&self) -> Value {
-        let steps = self.start_steps();
+    /// One problem at a time, in the same place on every page: one sentence
+    /// and one button. (Test waiting is added by `snapshot`, from the Test page.)
+    fn problem(&self, connected: bool, pw_needed: bool) -> Value {
+        let seen = self.st.hints_seen.iter().any(|h| h == "obs_seen");
+        if connected || !seen || self.screen == Screen::Setup {
+            return Value::Null;
+        }
+        if pw_needed {
+            json!({"tone": "warn", "text": "OBS needs its password before Preflight can read it.", "button": ["Enter it", "connect_obs"]})
+        } else {
+            json!({"tone": "warn", "text": "Preflight can't reach OBS. Is OBS open?", "button": ["Connect", "connect_obs"]})
+        }
+    }
+
+    fn snap_deck(&mut self) -> Value {
+        // Two steps: connect OBS and say how you stream. Games are found by
+        // themselves, and the Deck's own button runs the first test.
+        let mut steps: Vec<_> = self
+            .start_steps()
+            .into_iter()
+            .filter(|s| matches!(s.act, HomeAct::ConnectObs | HomeAct::PickStyle))
+            .collect();
+        steps.sort_by_key(|s| !matches!(s.act, HomeAct::ConnectObs));
         let all_done = steps.iter().all(|s| s.done);
         let hidden = self.st.hints_seen.iter().any(|h| h == "getstarted_hidden");
         let first_open = steps.iter().position(|s| !s.done);
@@ -306,8 +333,9 @@ impl App {
         });
         let (imp, opt) = self.open_counts();
         let has_test = self.test.is_some();
-        let has_answer =
-            has_test || (self.obs_connected() && imp + opt > 0) || !self.st.game_memory.is_empty();
+        let has_answer = has_test
+            || (self.obs_connected() && (imp + opt > 0 || all_done))
+            || !self.st.game_memory.is_empty();
         let mut v = json!({
             "get_started": get_started,
             "welcome": !has_test && self.streams.is_empty(),
@@ -378,6 +406,16 @@ impl App {
                 ),
             },
         };
+        // Once nothing important is left, the last look before going live
+        // (what used to be the Ready page) sits on the Deck.
+        let tested = self.test.is_some() || self.returning;
+        let golive = (imp == 0 && tested && setup.is_some()).then(|| self.snap_ready());
+        let ready = golive.as_ref().is_some_and(|g| g["ready"] == true);
+        let head = if golive.is_some() && !ready {
+            "A last look before you go live".to_string()
+        } else {
+            head
+        };
         let score = self.deck_score();
         let word = match score {
             Some(v) if imp == 0 && v >= 75 => "Ready",
@@ -411,9 +449,27 @@ impl App {
                 },
             )
         };
+        let (primary, secondary) = if imp == 0 && tested {
+            // Nothing to fix: no big button, going live happens in OBS.
+            (json!(["Check with a short test", "arm_test"]), Value::Null)
+        } else {
+            (primary, secondary)
+        };
+        v["golive"] = golive.unwrap_or(Value::Null);
+        // What you changed in the last day, newest first (from the change log).
+        let day_ago = crate::util::unix_now() - 24 * 3600;
+        v["changed"] = self
+            .st
+            .change_log
+            .iter()
+            .rev()
+            .filter(|c| c.time >= day_ago)
+            .take(4)
+            .map(|c| json!(c.text))
+            .collect();
         v["hero"] = json!({
             "score": score, "word": word, "head": head, "when": when,
-            "both": match (smooth, setup) { (Some(x), Some(y)) => Some(format!("How smooth it ran {x} · Your settings {y}")), _ => None },
+            "calm": imp == 0 && tested, "ready": ready,
             "hover": match (smooth, setup) {
                 (Some(x), Some(y)) => format!("The weaker of two scores: how smoothly your last test ran ({x}) and your settings ({y})."),
                 (None, Some(y)) => format!("Your settings: {y} of 100. A test adds how smoothly it runs."),
@@ -790,7 +846,7 @@ impl App {
                 if imp + opt > 0 {
                     json!(["See all fixes", "fixes"])
                 } else {
-                    json!(["Ready to go live", "ready"])
+                    json!(["Back to the Deck", "ready"])
                 },
             )
         };
@@ -1116,11 +1172,7 @@ impl App {
             _ => false,
         };
         let (verdict, vtone, vline) = if dropped >= 2.0 || skipped_now.unwrap_or(0.0) >= 2.0 {
-            (
-                "Rough",
-                "bad",
-                "Viewers are seeing stutter. The note below says why.",
-            )
+            ("Rough", "bad", "Viewers are seeing stutter.")
         } else if dropped >= 0.5 || skipped_now.unwrap_or(0.0) >= 0.5 || low_bitrate {
             (
                 "Watch it",
@@ -1198,8 +1250,8 @@ impl App {
             })
             .collect();
         let mut tiles = vec![
-            json!({"label": "Dropped (network)", "value": format!("{dropped:.2}%"), "warn": dropped >= 0.5}),
-            json!({"label": "Skipped (encoder)", "value": skipped_now.map(|v| format!("{v:.2}%")).unwrap_or_else(|| "–".into()), "warn": skipped_now.unwrap_or(0.0) >= 0.5}),
+            json!({"label": "Dropped (your internet)", "value": format!("{dropped:.2}%"), "warn": dropped >= 0.5}),
+            json!({"label": "Skipped (your PC)", "value": skipped_now.map(|v| format!("{v:.2}%")).unwrap_or_else(|| "–".into()), "warn": skipped_now.unwrap_or(0.0) >= 0.5}),
         ];
         if let Some(g) = gpu {
             tiles.push(json!({"label": "GPU", "value": format!("{g:.0}%"), "warn": g >= 95.0}));
@@ -1231,10 +1283,10 @@ fn screen_name(s: Screen, step: u8) -> &'static str {
     match (s, step) {
         (Screen::Home, _) => "deck",
         (Screen::Preflight, 3) => "fixes",
-        (Screen::Preflight, 4) => "ready",
+        (Screen::Preflight, 4) => "deck",
         (Screen::Preflight, _) => "test",
         (Screen::InFlight, _) => "live",
-        (Screen::Results, _) => "setup",
+        (Screen::Results, _) => "details",
         (Screen::PostFlight, _) => "history",
         (Screen::Settings, _) => "settings",
         (Screen::Help, _) => "help",

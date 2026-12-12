@@ -119,9 +119,11 @@ pub fn handle(args: &[String]) -> Option<i32> {
             }
         }
     }
+    #[cfg(windows)]
     if has(args, "--update") {
         return Some(update());
     }
+    #[cfg(windows)]
     if has(args, "--rollback") {
         return Some(rollback());
     }
@@ -361,6 +363,7 @@ fn report() -> i32 {
     }
 }
 
+#[cfg(windows)]
 fn update() -> i32 {
     let st = crate::config::Settings::load();
     crate::doh::ENABLED.store(st.dns_fallback, std::sync::atomic::Ordering::Relaxed);
@@ -395,6 +398,7 @@ fn update() -> i32 {
     }
 }
 
+#[cfg(windows)]
 fn rollback() -> i32 {
     match crate::update::rollback() {
         Ok((v, _)) => {

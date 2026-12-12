@@ -5,8 +5,8 @@
 # scripts/aur-update.sh fills in pkgver, _tag and the checksum.
 
 pkgname=stream-preflight
-_tag=v0.1.0-beta.15
-pkgver=0.1.0beta15
+_tag=v0.1.0-beta.17
+pkgver=0.1.0beta17
 pkgrel=1
 pkgdesc="Checks your game, OBS and PC before you stream, and explains what to fix"
 arch=('x86_64')

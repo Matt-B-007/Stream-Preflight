@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The window: the rail, the top bar, banners, the page, the Next bar, toasts
+// The window: the rail, the top bar, banners, the page, toasts
 // and dialogs. Rust (Backend) does the work; this file lays it out.
 import QtQuick
 import QtQuick.Controls as QQC2
@@ -23,8 +23,8 @@ Kirigami.ApplicationWindow {
     property bool checkMode: false
     readonly property var checkSteps: [
         ["nav", "deck"], ["nav", "test"], ["nav", "fixes"], ["ready", ""], ["nav", "live"], ["nav", "history"],
-        ["nav", "setup"], ["nav", "help"], ["settings_tab", "0"], ["settings_tab", "2"], ["settings_tab", "3"],
-        ["settings_tab", "4"], ["settings_tab", "5"], ["connect_obs", ""], ["pick_style", ""], ["shortcuts", "true"],
+        ["nav", "details"], ["nav", "help"], ["settings_tab", "0"], ["settings_tab", "1"], ["settings_tab", "2"],
+        ["settings_tab", "3"], ["settings_tab", "4"], ["settings_tab", "5"], ["connect_obs", ""], ["pick_style", ""], ["shortcuts", "true"],
         ["shortcuts", "false"], ["whats_new", "true"], ["whats_new", "false"], ["open_report", "Check"], ["report_close", ""],
         ["tour", "start"], ["tour", "close"], ["search", ""], ["nav", "deck"]
     ]
@@ -99,11 +99,13 @@ Kirigami.ApplicationWindow {
     }
     Connections {
         target: be
-        function onStateChanged() {
-            Store.s = JSON.parse(be.state)
+        function onShellChanged() {
+            Store.shell = JSON.parse(be.shell)
             Theme.scale = Store.shell.text_scale || 1.0
             Theme.reduceMotion = !!Store.shell.reduce_motion
         }
+        function onViewChanged() { Store.view = JSON.parse(be.view) }
+        function onDialogsChanged() { Store.dialogs = JSON.parse(be.dialogs) }
         function onPaletteChanged() { Theme.p = JSON.parse(be.palette) }
     }
     Connections { target: Store; function onPump() { win.pump() } }
@@ -135,7 +137,7 @@ Kirigami.ApplicationWindow {
     Shortcut { sequence: "Alt+3"; onActivated: Store.act("nav", "fixes") }
     Shortcut { sequence: "Alt+4"; onActivated: Store.act("nav", "live") }
     Shortcut { sequence: "Alt+5"; onActivated: Store.act("nav", "history") }
-    Shortcut { sequence: "Alt+6"; onActivated: Store.act("nav", "setup") }
+    Shortcut { sequence: "Alt+6"; onActivated: Store.act("nav", "details") }
     Shortcut { sequence: "Ctrl+K"; onActivated: dialogs.openSearch() }
     Shortcut { sequence: "Ctrl+,"; onActivated: Store.act("nav", "settings") }
     Shortcut { sequence: "Ctrl+Q"; onActivated: Store.act("quit") }
@@ -190,8 +192,8 @@ Kirigami.ApplicationWindow {
                                 Layout.fillWidth: true
                                 sourceComponent: pages[Store.screen] || deck
                                 readonly property var pages: ({
-                                    deck: deck, test: test, fixes: fixes, ready: ready, live: live,
-                                    setup: setupP, history: history, settings: settings, help: help,
+                                    deck: deck, test: test, fixes: fixes, live: live,
+                                    details: details, history: history, settings: settings, help: help,
                                     get_started: getStarted
                                 })
                                 onLoaded: scroll.QQC2.ScrollBar.vertical.position = 0
@@ -199,7 +201,6 @@ Kirigami.ApplicationWindow {
                             Item { Layout.preferredHeight: 24 }
                         }
                     }
-                    NextBar { Layout.fillWidth: true; visible: !!(Store.shell.next && Store.shell.next.show) }
                 }
                 Toast { anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: 24; anchors.bottomMargin: 110 }
             }
@@ -207,9 +208,8 @@ Kirigami.ApplicationWindow {
         Component { id: deck; DeckPage {} }
         Component { id: test; TestPage {} }
         Component { id: fixes; FixesPage {} }
-        Component { id: ready; ReadyPage {} }
         Component { id: live; LivePage {} }
-        Component { id: setupP; SetupPage {} }
+        Component { id: details; DetailsPage {} }
         Component { id: history; HistoryPage {} }
         Component { id: settings; SettingsPage {} }
         Component { id: help; HelpPage {} }

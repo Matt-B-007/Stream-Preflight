@@ -9,13 +9,14 @@ use super::*;
 const CHANGELOG: &str = include_str!("../../CHANGELOG.md");
 
 /// Shortcuts shown on the shortcuts page and in hover hints.
-pub(super) const SHORTCUTS: [(&str, &str); 8] = [
+pub(super) const SHORTCUTS: [(&str, &str); 9] = [
     ("Ctrl+K", "Search for a command or page"),
     ("Ctrl+,", "Settings"),
     ("?", "This list of shortcuts"),
     ("Ctrl+Q", "Quit"),
     ("Ctrl+Enter", "Do the main next step"),
-    ("Alt+1 … Alt+6", "Deck, Test, Fixes, Live, History, Setup"),
+    ("Alt+1 … Alt+5", "Deck, Test, Fixes, Live, History"),
+    ("Alt+6", "Details: every setting"),
     ("Esc", "Close a dialog"),
     ("↑ ↓ Enter", "Pick a result in command search"),
 ];
@@ -28,6 +29,7 @@ pub(super) enum Cmd {
     Fixes,
     Live,
     History,
+    Details,
     Settings(u8),
     Help,
     Report,
@@ -38,34 +40,33 @@ pub(super) enum Cmd {
     ConnectObs,
 }
 
-pub(super) const COMMANDS: [(&str, Cmd); 21] = [
+pub(super) const COMMANDS: [(&str, Cmd); 20] = [
     ("Deck (home)", Cmd::Home),
     ("Test: before you stream", Cmd::Test),
     ("Fixes: what to change", Cmd::Fixes),
     ("Live", Cmd::Live),
     ("History: after you stream", Cmd::History),
+    ("Details: every setting Preflight read", Cmd::Details),
     ("Settings", Cmd::Settings(settings::TAB_GENERAL)),
     (
-        "Settings › Appearance (dark or light)",
+        "Settings › Look (dark or light, text size)",
         Cmd::Settings(settings::TAB_APPEARANCE),
-    ),
-    ("Settings › Updates", Cmd::Settings(settings::TAB_UPDATES)),
-    (
-        "Settings › Privacy and data",
-        Cmd::Settings(settings::TAB_PRIVACY),
     ),
     (
         "Settings › OBS and your PCs",
         Cmd::Settings(settings::TAB_OBS),
     ),
     (
-        "Settings › Tray and notifications",
+        "Settings › Notifications and tray",
         Cmd::Settings(settings::TAB_TRAY),
     ),
-    ("Settings › Advanced", Cmd::Settings(settings::TAB_ADVANCED)),
     (
-        "Settings › About and uninstall",
-        Cmd::Settings(settings::TAB_ABOUT),
+        "Settings › Privacy and data",
+        Cmd::Settings(settings::TAB_PRIVACY),
+    ),
+    (
+        "Settings › About (updates, self-test, logs)",
+        Cmd::Settings(settings::TAB_UPDATES),
     ),
     ("Help", Cmd::Help),
     ("Report a problem", Cmd::Report),
@@ -74,10 +75,7 @@ pub(super) const COMMANDS: [(&str, Cmd); 21] = [
     ("Show the tour", Cmd::Tour),
     ("Check for updates", Cmd::CheckUpdates),
     ("Connect to OBS", Cmd::ConnectObs),
-    (
-        "Go back to the previous version",
-        Cmd::Settings(settings::TAB_UPDATES),
-    ),
+    ("Ready to go live? Back to the Deck", Cmd::Home),
 ];
 
 /// Commands whose name contains every word typed (any order, any case).
@@ -94,13 +92,15 @@ pub(super) fn matches(query: &str) -> Vec<(&'static str, Cmd)> {
 }
 
 /// What's new, in plain words (the changelog has the technical details).
-pub(super) const WHATS_NEW_SUMMARY: &str = "A new window built with KDE's Kirigami. The tests, fixes and checks inside are the same as before.";
-pub(super) const WHATS_NEW: [&str; 6] = [
-    "Preflight's window is now Kirigami on Qt 6, so it fits in with KDE Plasma and follows your scaling and fonts.",
-    "Every screen is still here: the Deck, Test, Fixes, Live, History, Setup, Settings and Help.",
-    "The viewer preview opens side by side, with Earlier, Later and Zoom to actual size.",
-    "Command search (Ctrl+K) matches the words you type in any order.",
-    "Updates now come from the AUR (stream-preflight-bin). Preflight tells you when one is out.",
+pub(super) const WHATS_NEW_SUMMARY: &str =
+    "A simpler layout: five pages, one main button, and Fixes that moves on by itself.";
+pub(super) const WHATS_NEW: [&str; 7] = [
+    "Five pages on the rail: Deck, Test, Fixes, Live and History. Setup is now Details, one click from the Deck.",
+    "Fixes moves on by itself when it sees the change in OBS, and ends back on the Deck when you're done.",
+    "The Ready page is gone: the Deck says when you're ready, with a last look before you go live.",
+    "Details: every setting in one list you can search, with your games, saved setups and last test beside it.",
+    "One problem line in the same place on every page, for example when OBS can't be reached.",
+    "Settings has six tabs: General, Look, OBS & PCs, Notifications & tray, Privacy & data, and About.",
     "Please report anything that looks wrong or doesn't work: Help › Send a report.",
 ];
 
@@ -112,11 +112,11 @@ pub(super) const TOUR: [(&str, &str); 5] = [
     ),
     (
         "The top bar",
-        "Your OBS connection, the game, your style and where you stream. Click any of them to change it.",
+        "Your OBS connection and the game you're playing. Click the game to switch it or to change how you stream for it.",
     ),
     (
         "Test, then Fixes",
-        "Test makes a short recording and measures how your stream would look. Fixes lists what to fix, most important first.",
+        "Test makes a short recording and measures how your stream would look. Fixes goes through what to change, one at a time, and moves on by itself when it sees the change in OBS.",
     ),
     (
         "Live and History",
@@ -142,6 +142,7 @@ impl App {
             }
             Cmd::Live => self.go(Screen::InFlight),
             Cmd::History => self.go(Screen::PostFlight),
+            Cmd::Details => self.go(Screen::Results),
             Cmd::Settings(t) => {
                 self.settings_tab = t;
                 self.go(Screen::Settings);

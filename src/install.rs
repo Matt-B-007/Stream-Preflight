@@ -28,8 +28,7 @@ pub fn target() -> Option<PathBuf> {
 }
 
 /// Running from the installed place already?
-// Only the Windows window uses this; Linux installs and updates come from the AUR.
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg(windows)]
 pub fn is_installed() -> bool {
     match (
         std::env::current_exe()
@@ -44,6 +43,7 @@ pub fn is_installed() -> bool {
 
 /// Copies this program to the install place and sets up the menu entry.
 /// Returns the installed path.
+#[cfg(windows)]
 pub fn install() -> Result<PathBuf, String> {
     let me = std::env::current_exe().map_err(|e| e.to_string())?;
     let to = target().ok_or("Couldn't find your home folder.")?;
@@ -66,10 +66,6 @@ pub fn install() -> Result<PathBuf, String> {
         std::fs::rename(&tmp, &to)
             .map_err(|e| format!("Couldn't put the program in place: {e}"))?;
     }
-    #[cfg(not(windows))]
-    {
-        crate::desktop::write_entry(&to);
-    }
     #[cfg(windows)]
     {
         windows_shortcut(&to);
@@ -82,8 +78,7 @@ pub fn install() -> Result<PathBuf, String> {
 /// Starts the installed copy (after installing or updating).
 /// Starts `p` as the replacement for this window (after an update or Go back).
 /// It waits for this window to close instead of bringing it forward.
-// Only the Windows window uses this; Linux installs and updates come from the AUR.
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg(windows)]
 pub fn launch(p: &std::path::Path) -> bool {
     std::process::Command::new(p)
         .env(crate::instance::RESTART_ENV, "1")

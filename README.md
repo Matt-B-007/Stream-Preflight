@@ -38,7 +38,7 @@ Windows builds are paused for now; the Windows code stays in the project.
 
 ## Updates
 
-Your AUR helper installs updates with the rest of your system (for example `paru -Syu`). Preflight also checks GitHub's public list of releases once a day and tells you when a new version is out (turn that off in **Settings › Updates & about**; **Skip this version** hides one). It counts a release only when `SHA256SUMS` carries a valid signature from the maintainer's key (a main key and an offline backup key are built in; either is accepted). Your settings always stay.
+Your AUR helper installs updates with the rest of your system (for example `paru -Syu`). Preflight also checks GitHub's public list of releases once a day and tells you when a new version is out (turn that off in **Settings › About**; **Skip this version** hides one). It only counts a release that has the program, `SHA256SUMS` and its signature. The `-bin` package checks that signature against the maintainer's keys (a main key and an offline backup key; either is accepted) before it installs. Your settings always stay.
 
 **Betas** are named after the next version: `v0.1.0-beta.15` comes before `v0.1.0`.
 
@@ -60,11 +60,12 @@ In OBS: **Tools › WebSocket Server Settings › Enable WebSocket server**. Cop
 
 ## What it does
 
-- **Deck**: one score (the weaker of how smoothly your last test ran and how good your settings are), four instruments for your game, OBS, PC and network, the next fixes and your last stream. New users get a Get started card they can do in any order. A bar at the top shows OBS, your game, style and platforms, each one click from changing.
+- **Deck**: one score (the weaker of how smoothly your last test ran and how good your settings are), four instruments for your game, OBS, PC and network, the next fixes and your last stream. New users get a Get started card they can do in any order. When nothing important is left, it says you're ready and shows a last look before you go live. A bar at the top shows OBS and your game; one problem line appears under it on every page when something needs you (OBS not reachable, a test waiting).
 - **Test**: pick **Record only** (private) or **Stream and record** (tests your upload too, hidden from viewers with Twitch's bandwidth test or a YouTube unlisted stream). Play while OBS records; Preflight measures your GPU, CPU, encoder, skipped and dropped frames, and audio levels, and a checklist ticks itself.
 - **Also running**: before a test, the programs that can affect a stream (downloads, cloud sync, music in Desktop Audio, voice chat, other recorders), read by program name only, never window titles.
 - **Results that explain causes**: "Steam's download caused your dropped frames", "Spotify was in your stream", "Nothing else used the GPU encoder", each with the fix, plus the upload during a stream-and-record test.
-- **Fixes**: one change at a time, ordered by your style (Competitive, Balanced or Cinematic). Each fix says what it gets you, exactly where the setting is, and notices when you've changed it. **Setup** shows OBS, game and PC settings side by side.
+- **Fixes**: one change at a time, ordered by your style (Competitive, Balanced or Cinematic). Each fix says what it gets you and exactly where the setting is; when Preflight sees the change in OBS it moves on by itself, and after the last one you're back on the Deck.
+- **Details**: every setting Preflight read (OBS, game and PC) in one list you can search, with your games, saved setups, the last test's numbers and your settings before Preflight.
 - **Live**: bitrate, where each output is going, dropped and skipped frames, and one plain message that says whether a problem is your upload or your PC.
 - **History**: a summary after each stream (bitrate, dropped frames, what caused them and your recording), and everything you tested and changed.
 - **Games**: profiles for popular games, plus an automatic reader for Unity, Unreal, Source and Godot games from Steam, Heroic, Lutris, Bottles, Epic and Game Pass, and Minecraft from any launcher.
@@ -84,7 +85,8 @@ In OBS: **Tools › WebSocket Server Settings › Enable WebSocket server**. Cop
 | ? | All shortcuts |
 | Ctrl+Q | Quit |
 | Ctrl+Enter | The main next step |
-| Alt+1 … Alt+6 | Deck, Test, Fixes, Live, History, Setup |
+| Alt+1 … Alt+5 | Deck, Test, Fixes, Live, History |
+| Alt+6 | Details |
 | Tab, Space | Move between controls and press them |
 
 Help, What's new, the tour and Report a problem are in the **?** menu, top right; the magnifier opens command search. Screen readers (Orca) hear each control's name and state.

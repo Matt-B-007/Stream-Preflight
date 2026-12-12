@@ -31,7 +31,7 @@ QQC2.AbstractButton {
         RowLayout {
             Layout.preferredHeight: 22
             Caps { text: tile.label; Layout.fillWidth: true }
-            Pill { visible: tile.pill !== null; text: tile.pill ? tile.pill.text : ""; tone: tile.pill && tile.pill.good ? "good" : "warn" }
+            Pill { visible: tile.pill !== null; text: tile.pill?.text ?? ""; tone: tile.pill && tile.pill.good ? "good" : "warn" }
         }
         QQC2.Label {
             text: tile.value

@@ -227,7 +227,7 @@ pub fn view_for(connected: bool, live: Option<&streamwatch::LiveStatus>, fixes: 
             state: TrayState::Watching,
             attention: false,
             problem: false,
-            status: "Watching OBS · ready".into(),
+            status: "Watching OBS".into(),
         }
     }
 }

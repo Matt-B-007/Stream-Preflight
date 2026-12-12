@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The one object QML talks to. `tick()` runs the logic and refreshes the
 //! snapshot; `act()` passes a click on. Everything else is in appcore.
+//!
+//! The snapshot goes to QML in three parts (the top of the window, the page,
+//! the pop-ups), and each part only when it changed: during a test the page
+//! changes every second, but the rest of the window doesn't redraw.
 
 #[cxx_qt::bridge]
 pub mod qobject {
@@ -13,7 +17,9 @@ pub mod qobject {
     extern "RustQt" {
         #[qobject]
         #[qml_element]
-        #[qproperty(QString, state)]
+        #[qproperty(QString, shell)]
+        #[qproperty(QString, view)]
+        #[qproperty(QString, dialogs)]
         #[qproperty(QString, palette)]
         type Backend = super::BackendRust;
 
@@ -45,12 +51,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 #[derive(Default)]
 pub struct BackendRust {
-    state: QString,
+    shell: QString,
+    view: QString,
+    dialogs: QString,
     palette: QString,
     app: Option<Box<App>>,
     ctx: Option<Ctx>,
-    last: String,
-    last_palette: String,
+    /// What each part was last time: shell, view, dialogs, palette.
+    last: [String; 4],
     /// Background work has something new.
     woken: Arc<AtomicBool>,
     system_dark: bool,
@@ -73,7 +81,7 @@ impl qobject::Backend {
 
     pub fn tick(mut self: Pin<&mut Self>) -> QString {
         self.as_mut().ensure();
-        let (json, palette, cmds) = {
+        let (parts, cmds) = {
             let mut r = self.as_mut().rust_mut();
             let r = &mut *r;
             r.woken.store(false, Ordering::Relaxed);
@@ -81,7 +89,7 @@ impl qobject::Backend {
                 return QString::default();
             };
             app.logic(ctx);
-            let snap = app.snapshot(ctx);
+            let mut snap = app.snapshot(ctx);
             let dark = match snap["shell"]["theme"].as_str() {
                 Some("light") => false,
                 Some("dark") => true,
@@ -104,19 +112,35 @@ impl qobject::Backend {
                     WinCmd::Close => "quit",
                 })
                 .collect();
+            // The page travels with its screen name, so a page never sees
+            // another page's data.
+            let view = serde_json::json!({
+                "screen": snap["screen"].take(),
+                "page": snap["page"].take(),
+                "readings": snap["readings"].take(),
+            });
             (
-                snap.to_string(),
-                pal.json().to_string(),
+                [
+                    snap["shell"].to_string(),
+                    view.to_string(),
+                    snap["dialogs"].to_string(),
+                    pal.json().to_string(),
+                ],
                 serde_json::to_string(&cmds).unwrap_or_default(),
             )
         };
-        if json != self.last {
-            self.as_mut().rust_mut().last = json.clone();
-            self.as_mut().set_state(QString::from(&json));
-        }
-        if palette != self.last_palette {
-            self.as_mut().rust_mut().last_palette = palette.clone();
-            self.as_mut().set_palette(QString::from(&palette));
+        for (i, part) in parts.into_iter().enumerate() {
+            if part == self.last[i] {
+                continue;
+            }
+            let q = QString::from(&part);
+            self.as_mut().rust_mut().last[i] = part;
+            match i {
+                0 => self.as_mut().set_shell(q),
+                1 => self.as_mut().set_view(q),
+                2 => self.as_mut().set_dialogs(q),
+                _ => self.as_mut().set_palette(q),
+            }
         }
         QString::from(&cmds)
     }

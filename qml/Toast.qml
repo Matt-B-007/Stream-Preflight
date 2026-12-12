@@ -12,13 +12,13 @@ Rectangle {
     implicitWidth: row.implicitWidth + 32
     implicitHeight: row.implicitHeight + 20
     Accessible.role: Accessible.AlertMessage
-    Accessible.name: t ? t.msg : ""
+    Accessible.name: t?.msg ?? ""
     RowLayout {
         id: row
         anchors.centerIn: parent
         spacing: 10
-        Body { text: t ? t.msg : ""; strong: true; color: Theme.text; wrapMode: Text.NoWrap }
-        SoftButton { visible: !!(t && t.undo); text: "Undo"; onClicked: Store.act("toast_undo") }
-        SoftButton { visible: !!(t && t.undo); text: "Close"; onClicked: Store.act("toast_close") }
+        Body { text: t?.msg ?? ""; strong: true; color: Theme.text; wrapMode: Text.NoWrap }
+        SoftButton { visible: !!t?.undo; text: "Undo"; onClicked: Store.act("toast_undo") }
+        SoftButton { visible: !!t?.undo; text: "Close"; onClicked: Store.act("toast_close") }
     }
 }

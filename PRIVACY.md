@@ -22,7 +22,7 @@ Stream keys, passwords, tokens, account names, email addresses, chat, audio, vid
 
 Only two things use the internet by themselves, and both can be turned off:
 
-- **The update check**, once a day: it reads GitHub's public list of this project's releases. **Settings › Updates & about** turns it off. If your PC's DNS can't find GitHub, it asks Cloudflare, then Google, for GitHub's address (only the name `api.github.com` is sent); that can be turned off on its own in **Settings › Privacy**.
+- **The update check**, once a day: it reads GitHub's public list of this project's releases. **Settings › About** turns it off. If your PC's DNS can't find GitHub, it asks Cloudflare, then Google, for GitHub's address (only the name `api.github.com` is sent); that can be turned off on its own in **Settings › Privacy & data**.
 - **The upload speed test** during a scan. **Settings › Privacy and data** turns it off.
 
 Paired mode (two PCs) talks only to computers on your home network, and only after you've typed the 6-digit code.

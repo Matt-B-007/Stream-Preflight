@@ -89,9 +89,9 @@ impl App {
                     "Live · {}{}",
                     crate::streamwatch::fmt_t(l.elapsed),
                     match live_level {
-                        2 => " · rough: viewers see stutter",
+                        2 => " · viewers see stutter",
                         1 => " · a few lost frames",
-                        _ => " · smooth",
+                        _ => " · viewers get a clean stream",
                     }
                 ),
             )
@@ -110,11 +110,13 @@ impl App {
                 crate::tray::TrayState::NeedsFixes,
                 format!("{} to fix before you go live", self.st.last_fix_count),
             )
-        } else if obs_on {
+        } else if obs_on && self.go_ready {
             (
                 crate::tray::TrayState::Watching,
-                "Watching OBS · ready".to_string(),
+                "Ready to go live".to_string(),
             )
+        } else if obs_on {
+            (crate::tray::TrayState::Watching, "Watching OBS".to_string())
         } else {
             (
                 crate::tray::TrayState::Idle,

@@ -8,7 +8,7 @@ ColumnLayout {
     id: fp
     spacing: 12
     // Only this page's data: while the page changes, the old page sees an empty one.
-    readonly property var p: Store.s.screen === "fixes" ? (Store.s.page || ({})) : ({})
+    readonly property var p: Store.view.screen === "fixes" ? (Store.view.page || ({})) : ({})
     readonly property var i: p.issue || null
 
     PageHeader { kick: p.kick || "Fixes"; title: p.title || ""; scores: p.scores }
@@ -37,17 +37,17 @@ ColumnLayout {
                 anchors.fill: parent
                 anchors.margins: 8
                 anchors.leftMargin: 12
-                Body { text: p.confirm ? p.confirm.text : ""; color: p.confirm ? Theme.tone(p.confirm.tone) : Theme.text; Layout.fillWidth: true }
-                SoftButton { visible: !!(p.confirm && p.confirm.ok); text: "OK"; onClicked: Store.act("fix", "confirm_ok") }
+                Body { text: p.confirm?.text ?? ""; color: p.confirm ? Theme.tone(p.confirm.tone) : Theme.text; Layout.fillWidth: true }
+                SoftButton { visible: !!p.confirm?.ok; text: "OK"; onClicked: Store.act("fix", "confirm_ok") }
             }
         }
         Fold {
-            visible: !!(!!p.list && !!p.list_open)
+            visible: !!p.list && !!p.list_open
             open: true
-            title: p.list ? p.list.head : ""
+            title: p.list?.head ?? ""
             strong: false
             Repeater {
-                model: p.list ? p.list.rows : []
+                model: p.list?.rows ?? []
                 delegate: QQC2.AbstractButton {
                     required property var modelData
                     Layout.fillWidth: true
@@ -71,12 +71,12 @@ ColumnLayout {
             visible: !!p.done
             Layout.fillWidth: true
             spacing: 6
-            Body { text: p.done ? p.done.msg : ""; strong: true; size: 16; color: Theme.text; Layout.fillWidth: true }
-            Body { visible: !!(p.done && p.done.check); text: "Click Check my changes to run a short test and see the difference, before and after."; Layout.fillWidth: true }
-            Body { visible: !!(p.done && p.done.skipped); text: "Skipped issues stay in Setup, so you can come back to them."; Layout.fillWidth: true }
-            Body { visible: !!(p.done && p.done.kept.length > 0); text: "You chose to keep"; strong: true; color: Theme.text }
+            Body { text: p.done?.msg ?? ""; strong: true; size: 16; color: Theme.text; Layout.fillWidth: true }
+            Body { visible: !!p.done?.check; text: "Click Check my changes to run a short test and see the difference, before and after."; Layout.fillWidth: true }
+            Body { visible: !!p.done?.skipped; text: "Skipped issues stay in Setup, so you can come back to them."; Layout.fillWidth: true }
+            Body { visible: (p.done?.kept.length ?? 0) > 0; text: "You chose to keep"; strong: true; color: Theme.text }
             Repeater {
-                model: p.done ? p.done.kept : []
+                model: p.done?.kept ?? []
                 delegate: RowLayout {
                     required property var modelData
                     Pill { text: "Kept"; tone: "muted" }
@@ -86,8 +86,8 @@ ColumnLayout {
             }
             RowLayout {
                 spacing: 10
-                SoftButton { visible: !!(p.done && p.done.check); text: "Check my changes"; onClicked: Store.act("fix", "check") }
-                SoftButton { visible: !!(p.done && p.done.ready); text: "Ready to go live"; onClicked: Store.act("ready") }
+                SoftButton { visible: !!p.done?.check; text: "Check my changes"; onClicked: Store.act("fix", "check") }
+                SoftButton { visible: !!p.done?.ready; text: "Back to the Deck"; onClicked: Store.act("ready") }
             }
         }
 
@@ -96,13 +96,13 @@ ColumnLayout {
             visible: !!p.pause
             Layout.fillWidth: true
             spacing: 6
-            Body { text: p.pause ? p.pause.head : ""; strong: true; size: 16; color: Theme.text; Layout.fillWidth: true }
-            SoftButton { visible: !!(p.pause && p.pause.back); text: "Go back to the skipped ones"; onClicked: Store.act("fix", "back_skipped") }
-            Body { text: p.pause ? p.pause.left : ""; Layout.fillWidth: true }
+            Body { text: p.pause?.head ?? ""; strong: true; size: 16; color: Theme.text; Layout.fillWidth: true }
+            SoftButton { visible: !!p.pause?.back; text: "Go back to the skipped ones"; onClicked: Store.act("fix", "back_skipped") }
+            Body { text: p.pause?.left ?? ""; Layout.fillWidth: true }
             RowLayout {
                 spacing: 10
                 SoftButton { text: "Go through them"; onClicked: Store.act("fix", "optional_ok") }
-                SoftButton { text: "Ready to go live"; onClicked: Store.act("fix", "skip_optional") }
+                SoftButton { text: "Skip them: back to the Deck"; onClicked: Store.act("fix", "skip_optional") }
             }
         }
 
@@ -111,11 +111,11 @@ ColumnLayout {
             visible: !!fp.i
             Layout.fillWidth: true
             spacing: 6
-            Caps { text: fp.i ? fp.i.where : ""; tint: Theme.success }
-            Body { text: fp.i ? fp.i.heading : ""; titleFont: true; size: 22; color: Theme.text; Layout.fillWidth: true }
-            Body { visible: !!(fp.i && !!fp.i.sub); text: fp.i && fp.i.sub ? fp.i.sub : ""; size: 15; color: Theme.text; Layout.fillWidth: true }
+            Caps { text: fp.i?.where ?? ""; tint: Theme.success }
+            Body { text: fp.i?.heading ?? ""; titleFont: true; size: 22; color: Theme.text; Layout.fillWidth: true }
+            Body { visible: !!fp.i?.sub; text: fp.i && fp.i.sub ? fp.i.sub : ""; size: 15; color: Theme.text; Layout.fillWidth: true }
             Rectangle {
-                visible: !!(fp.i && !!fp.i.detected)
+                visible: !!fp.i?.detected
                 Layout.fillWidth: true
                 radius: 12
                 color: Theme.successBg
@@ -136,15 +136,15 @@ ColumnLayout {
                         }
                     }
                     Body { text: fp.i && fp.i.detected ? fp.i.detected.note : ""; size: 12; Layout.fillWidth: true }
-                    GlowButton { text: "Next fix"; onClicked: Store.act("fix", "next") }
+                    LinkButton { text: "Next fix now"; size: 12; onClicked: Store.act("fix", "next") }
                 }
             }
             ColumnLayout {
                 visible: !!(fp.i && !fp.i.detected)
                 Layout.fillWidth: true
                 spacing: 6
-                Body { visible: !!(fp.i && fp.i.no_options); text: "You've turned off every suggestion for this one. Restore them in Settings › General › You chose to keep."; Layout.fillWidth: true }
-                OptionView { opt: fp.i ? fp.i.main : null; showName: false }
+                Body { visible: !!fp.i?.no_options; text: "You've turned off every suggestion for this one. Restore them in Settings › General › You chose to keep."; Layout.fillWidth: true }
+                OptionView { opt: fp.i?.main ?? null; showName: false }
                 // The game's FPS, when Preflight couldn't measure it.
                 Rectangle {
                     visible: !!(fp.i && fp.i.fps && !!fp.i.fps.ask)
@@ -174,9 +174,9 @@ ColumnLayout {
                     Body { text: fp.i && fp.i.fps ? (fp.i.fps.said || fp.i.fps.measured || "") : ""; size: 12; Layout.fillWidth: true }
                     LinkButton { visible: !!(fp.i && fp.i.fps && !!fp.i.fps.said); text: "Change"; size: 12; onClicked: Store.act("fix", "fps_ask") }
                 }
-                Body { text: fp.i ? fp.i.title : ""; Layout.fillWidth: true; Layout.topMargin: 4 }
+                Body { text: fp.i?.title ?? ""; Layout.fillWidth: true; Layout.topMargin: 4 }
                 Flow {
-                    visible: !!(fp.i && !!fp.i.main)
+                    visible: !!fp.i?.main
                     Layout.fillWidth: true
                     spacing: 6
                     Body { text: "You get:"; strong: true; color: Theme.success }
@@ -184,12 +184,39 @@ ColumnLayout {
                     Body { text: "· Trade-off:"; color: Theme.muted }
                     Body { text: fp.i && fp.i.main ? fp.i.main.cost : ""; color: Theme.muted }
                 }
-                Body { text: fp.i ? fp.i.watch : ""; size: 12; color: Theme.muted; Layout.fillWidth: true }
+                Body { visible: !fp.i?.watching; text: fp.i?.watch ?? ""; size: 12; color: Theme.muted; Layout.fillWidth: true }
+                Rectangle {
+                    visible: !!fp.i?.watching
+                    Layout.fillWidth: true
+                    radius: 10
+                    color: Theme.accentBg
+                    border.color: Theme.alpha(Theme.accent, 0.35)
+                    implicitHeight: wl.implicitHeight + 22
+                    Accessible.role: Accessible.StaticText
+                    Accessible.name: wlText.text
+                    RowLayout {
+                        id: wl
+                        anchors.fill: parent
+                        anchors.margins: 11
+                        anchors.leftMargin: 16
+                        spacing: 12
+                        Rectangle {
+                            width: 10; height: 10; radius: 5; color: Theme.accent
+                            SequentialAnimation on opacity {
+                                running: !!fp.i?.watching && !Theme.reduceMotion
+                                loops: Animation.Infinite
+                                NumberAnimation { to: 0.35; duration: 900 }
+                                NumberAnimation { to: 1; duration: 900 }
+                            }
+                        }
+                        Body { id: wlText; text: "Watching OBS. When you change it and click Apply, Preflight moves on by itself."; color: Theme.text; Layout.fillWidth: true }
+                    }
+                }
                 Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border; Layout.topMargin: 6 }
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 10
-                    GlowButton { text: "I changed it"; onClicked: Store.act("fix", "manual") }
+                    GlowButton { visible: !fp.i?.watching; text: "I changed it"; onClicked: Store.act("fix", "manual") }
                     SoftButton {
                         text: "Keep as is"
                         QQC2.ToolTip.visible: hovered
@@ -201,25 +228,25 @@ ColumnLayout {
                     LinkButton { text: "This looks wrong"; tint: Theme.textSoft; size: 12; onClicked: Store.act("fix", "report") }
                 }
                 Fold {
-                    open: !!(fp.i ? fp.i.advanced : false)
+                    open: !!(fp.i?.advanced ?? false)
                     title: fp.i && fp.i.others.length > 0 ? "Why? And " + fp.i.others.length + " other way" + (fp.i.others.length === 1 ? "" : "s") + " to fix it" : "Why?"
-                    Body { text: fp.i ? fp.i.why : ""; Layout.fillWidth: true }
+                    Body { text: fp.i?.why ?? ""; Layout.fillWidth: true }
                     Flow {
                         Layout.fillWidth: true
                         spacing: 6
                         Body { text: "Fixing it:"; color: Theme.muted }
-                        Body { text: fp.i ? fp.i.impact : ""; color: Theme.success }
-                        Body { text: fp.i ? fp.i.points : ""; color: Theme.muted }
-                        Pill { visible: !!(fp.i && fp.i.measured); text: "Measured"; tone: "info" }
+                        Body { text: fp.i?.impact ?? ""; color: Theme.success }
+                        Body { text: fp.i?.points ?? ""; color: Theme.muted }
+                        Pill { visible: !!fp.i?.measured; text: "Measured"; tone: "info" }
                     }
-                    Body { text: fp.i ? fp.i.learn : ""; color: Theme.muted; Layout.fillWidth: true }
-                    Body { text: fp.i ? fp.i.who : ""; size: 12; color: Theme.muted; Layout.fillWidth: true }
+                    Body { text: fp.i?.learn ?? ""; color: Theme.muted; Layout.fillWidth: true }
+                    Body { text: fp.i?.who ?? ""; size: 12; color: Theme.muted; Layout.fillWidth: true }
                     Flow {
-                        visible: !!(fp.i && fp.i.terms.length > 0)
+                        visible: (fp.i?.terms.length ?? 0) > 0
                         Layout.fillWidth: true
                         spacing: 6
                         Repeater {
-                            model: fp.i ? fp.i.terms : []
+                            model: fp.i?.terms ?? []
                             delegate: Rectangle {
                                 id: term
                                 required property var modelData
@@ -237,9 +264,9 @@ ColumnLayout {
                             }
                         }
                     }
-                    LinkButton { visible: !!(fp.i && !!fp.i.main); text: "Don't suggest this again"; size: 12; onClicked: Store.act("fix", "hide:" + fp.i.main.id) }
+                    LinkButton { visible: !!fp.i?.main; text: "Don't suggest this again"; size: 12; onClicked: Store.act("fix", "hide:" + fp.i.main.id) }
                     Repeater {
-                        model: fp.i ? fp.i.others : []
+                        model: fp.i?.others ?? []
                         delegate: Rectangle {
                             required property var modelData
                             Layout.fillWidth: true

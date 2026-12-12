@@ -13,8 +13,11 @@
 //! A check reads GitHub's public release list; nothing about you is sent.
 
 use serde::Serialize;
+#[cfg(windows)]
 use std::io::Read;
-use std::path::{Path, PathBuf};
+#[cfg(windows)]
+use std::path::Path;
+use std::path::PathBuf;
 use std::time::Duration;
 
 /// "owner/repo" on GitHub.
@@ -100,8 +103,7 @@ pub fn check(beta: bool) -> Result<UpdateInfo, String> {
 }
 
 /// The newest stable version, even if it's older than this beta ("Switch back to stable").
-// Only the Windows window uses this; Linux installs and updates come from the AUR.
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg(windows)]
 pub fn check_stable() -> Result<UpdateInfo, String> {
     pick(false, true)
 }
@@ -193,6 +195,8 @@ pub fn choose(json: &str, beta: bool, stable_even_if_older: bool) -> Result<Upda
     Ok(u)
 }
 
+// Used when Windows updates itself.
+#[cfg(windows)]
 /// The public keys to trust: the two embedded ones (debug builds can add a test key).
 fn trusted_keys() -> Vec<String> {
     #[allow(unused_mut)]
@@ -204,6 +208,8 @@ fn trusted_keys() -> Vec<String> {
     v
 }
 
+// Used when Windows updates itself; the tests check it on every system.
+#[cfg(any(windows, test))]
 /// Checks a minisign signature of `data` against the trusted keys.
 /// Returns which key matched.
 pub fn verify_signature(data: &[u8], sig_text: &str, keys: &[String]) -> Result<usize, String> {
@@ -220,6 +226,8 @@ pub fn verify_signature(data: &[u8], sig_text: &str, keys: &[String]) -> Result<
     Err("The update isn't signed by Stream Preflight's maintainer, so it wasn't installed.".into())
 }
 
+// Used when Windows updates itself; the tests check it on every system.
+#[cfg(any(windows, test))]
 /// The checksum for `name` in a SHA256SUMS file ("<hash>  <name>" lines).
 pub fn sum_for(sums: &str, name: &str) -> Option<String> {
     sums.lines().find_map(|l| {
@@ -229,6 +237,8 @@ pub fn sum_for(sums: &str, name: &str) -> Option<String> {
     })
 }
 
+// Used when Windows updates itself.
+#[cfg(windows)]
 pub fn sha256_hex(b: &[u8]) -> String {
     use sha2::{Digest, Sha256};
     Sha256::digest(b)
@@ -238,6 +248,7 @@ pub fn sha256_hex(b: &[u8]) -> String {
 }
 
 /// Unpacks a downloaded .gz and makes sure it's a program for this system.
+#[cfg(windows)]
 pub fn unpack(gz: &[u8]) -> Result<Vec<u8>, String> {
     let mut out = Vec::new();
     flate2::read::GzDecoder::new(gz)
@@ -251,6 +262,7 @@ pub fn unpack(gz: &[u8]) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
+#[cfg(windows)]
 fn get_bytes(url: &str, limit: u64) -> Result<Vec<u8>, String> {
     agent(300)
         .get(url)
@@ -274,6 +286,7 @@ pub fn previous_dir() -> PathBuf {
 }
 
 /// The version kept for "Go back", if any.
+#[cfg(windows)]
 pub fn previous_version() -> Option<String> {
     let d = previous_dir();
     d.join(prog_name())
@@ -284,6 +297,7 @@ pub fn previous_version() -> Option<String> {
         .filter(|s| !s.is_empty())
 }
 
+#[cfg(windows)]
 fn prog_name() -> &'static str {
     if cfg!(windows) {
         "stream-preflight.exe"
@@ -293,6 +307,7 @@ fn prog_name() -> &'static str {
 }
 
 /// Runs `<program> --self-test --quick` and waits up to 30 seconds.
+#[cfg(windows)]
 pub fn quick_self_test(p: &Path) -> Result<(), String> {
     let mut c = std::process::Command::new(p);
     c.args(["--self-test", "--quick"])
@@ -327,15 +342,12 @@ pub fn quick_self_test(p: &Path) -> Result<(), String> {
     }
 }
 
-#[cfg(unix)]
-fn make_executable(p: &Path) {
-    use std::os::unix::fs::PermissionsExt;
-    let _ = std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755));
-}
-#[cfg(not(unix))]
+// Only Windows updates itself, and a Windows program needs no execute bit.
+#[cfg(windows)]
 fn make_executable(_p: &Path) {}
 
 /// Keeps a copy of the running program (and its version) for "Go back".
+#[cfg(windows)]
 fn keep_previous(me: &Path, version: &str) -> Result<(), String> {
     let d = previous_dir();
     std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
@@ -350,6 +362,7 @@ fn keep_previous(me: &Path, version: &str) -> Result<(), String> {
 }
 
 /// Puts `new` (already next to the program) in place of the running program.
+#[cfg(windows)]
 fn swap_in(new: &Path, me: &Path) -> Result<(), String> {
     #[cfg(windows)]
     {
@@ -369,10 +382,12 @@ fn swap_in(new: &Path, me: &Path) -> Result<(), String> {
 
 /// Downloads, checks (signature, checksum, self-test), keeps the current
 /// version for Go back, and swaps in the update. Returns the program to start.
+#[cfg(windows)]
 pub fn install(u: &UpdateInfo) -> Result<PathBuf, String> {
     install_with(u, &trusted_keys())
 }
 
+#[cfg(windows)]
 pub fn install_with(u: &UpdateInfo, keys: &[String]) -> Result<PathBuf, String> {
     if let Some(m) = managed_install() {
         return Err(m);
@@ -411,6 +426,7 @@ pub fn install_with(u: &UpdateInfo, keys: &[String]) -> Result<PathBuf, String> 
 
 /// "Go back": puts the kept previous version in place, and keeps the current
 /// one so you can return. Returns (the version now installed, the program).
+#[cfg(windows)]
 pub fn rollback() -> Result<(String, PathBuf), String> {
     if let Some(m) = managed_install() {
         return Err(m);
@@ -544,6 +560,8 @@ mod tests {
         assert!(is_beta_version("v0.1.0-beta.8") && !is_beta_version("0.1.0"));
     }
 
+    // unpack is only built for Windows, where the app updates itself.
+    #[cfg(windows)]
     #[test]
     fn unpack_checks_the_program() {
         use std::io::Write;

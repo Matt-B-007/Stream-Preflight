@@ -1,5 +1,34 @@
 # Changelog
 
+## v0.1.0-beta.17
+
+A simpler layout, from the mockup approved for 1.0: fewer pages, one main button on each, and less to read. The checks, the tests and the advice are the same as in beta.16; only where things are and how you move between them has changed. Preflight is still read-only.
+
+- **Five pages on the rail:** Deck, Test, Fixes, Live and History (Alt+1 to Alt+5). **Setup is now Details** (Alt+6, or the Details link on the Deck). The Next bar at the bottom is gone; each page has its own one main button.
+- **The Deck ends Fixes.** The Ready page is gone. When nothing important is left, the Deck says so, its button turns quiet (**Check with a short test**) and a **Before you go live** card holds the last checks that used to be on Ready (mic muted, game audio, capture, webcam, other recorders, Do Not Disturb, title and bandwidth). **Changed today** lists what you changed in the last day.
+- **Fixes moves on by itself.** When Preflight sees the change in OBS, it says so and opens the next fix after a moment (**Next fix now** skips the wait). A pulsing **Watching OBS** line replaces **I changed it** for OBS settings; **I changed it** stays for game and PC settings Preflight can't see. After the last fix, Fixes returns to the Deck.
+- **Get started has two steps:** Connect OBS and How you stream. Games are found by themselves, and the Deck's button runs the first test.
+- **Test start is shorter:** Remember my choice, Quick check, Notify and Sound fold into one **Options** line that says how they're set.
+- **The test result is short:** the verdict, one line for each thing that affected the test, and links: every number (in Details), what viewers saw, and the test recording.
+- **Details** (was Your setup): every setting in one list you can search, filtered **All / To look at / Kept**. Beside it: where Preflight looked for each game, saved setups, what you chose to keep, the last test's numbers and your settings before Preflight.
+- **History** is a list of streams and tests (All / Streams / Tests) on the left; click a stream to see it on the right.
+- **Live** opens with one line that says how it's going and whose problem it is: your upload or your PC. The tiles say **Dropped (your internet)** and **Skipped (your PC)**.
+- **Settings has six tabs:** General, Look, OBS & PCs, Notifications & tray, Privacy & data, and About (updates, self-test, logs). Help links to the folder list in Privacy & data.
+- **One problem line.** When OBS can't be reached (or needs its password), or a test is waiting for OBS to record, one sentence and one button appear in the same place on every page.
+- **A quieter top bar:** OBS and your game. How you stream is in Settings › General; to change it for one game, click the game in the top bar.
+- **Tray and notifications use the same words:** "Ready to go live", "Watching OBS", "viewers see stutter", "Your upload is struggling, not your PC". The update notice says to update with your AUR helper.
+- **Fix:** losing OBS while on Fixes no longer counts as a fix made.
+
+## v0.1.0-beta.16
+
+A cleanup: nothing you see or do has changed since beta.15. It's kept apart from new features so a problem can be traced to one or the other.
+
+- **The window redraws less.** Rust sends the window three parts (the top bar, the page, the pop-ups), each only when it changes. During a test the countdown updates the page every second; the rest of the window no longer redraws with it.
+- **Easier-to-read code.** The checks (`analysis`, about 6,300 lines) and the game-settings reader (`autoread`, about 3,000) are each split into files by topic. The code moved unchanged.
+- **Shorter QML.** About 180 null checks in the window's QML use optional chaining (`a?.b ?? ""`) instead of longer guards, with the same results.
+- **Less code in the Linux build.** The self-updater's download, swap and roll-back code is now built only for Windows; Linux updates come from the AUR. The menu-entry writer that only the old one-line installer used is gone.
+- **Docs.** README no longer says the update check verifies signatures itself: it lists only releases that publish a signature, and the `-bin` AUR package verifies it before installing.
+
 ## v0.1.0-beta.15
 
 The new Linux window: Kirigami (Qt 6 and QML) in place of the old one, so it can be tested before 1.0. The tests, the measuring, the OBS connection and every check are the same Rust code as before; only the window is new. Linux installs and updates now come only from the AUR.

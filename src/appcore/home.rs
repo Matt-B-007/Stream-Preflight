@@ -42,7 +42,7 @@ impl App {
                 done: style_done,
                 title: "Pick how you stream",
                 sub: format!(
-                    "{} · {platforms}. Change it any time from the bar at the top.",
+                    "{} · {platforms}. Change it any time in Settings › General.",
                     style_label(self.st.style)
                 ),
                 button: "Choose",

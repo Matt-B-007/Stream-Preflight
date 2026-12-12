@@ -21,7 +21,7 @@ QQC2.Popup {
         spacing: 10
         Body { text: "What viewers see"; titleFont: true; size: 20; color: Theme.text }
         Body { text: ps.d ? ps.d.head + " " + ps.d.meaning : ""; Layout.fillWidth: true }
-        Body { visible: !!(ps.d && ps.d.simulated); text: ps.d && ps.d.simulated ? ps.d.simulated : ""; size: 12; color: Theme.muted; Layout.fillWidth: true }
+        Body { visible: !!ps.d?.simulated; text: ps.d && ps.d.simulated ? ps.d.simulated : ""; size: 12; color: Theme.muted; Layout.fillWidth: true }
         RowLayout {
             Layout.fillWidth: true
             spacing: 12
@@ -71,7 +71,7 @@ QQC2.Popup {
             QQC2.CheckBox { id: zoom; text: "Zoom to actual size" }
             SoftButton { text: "Earlier"; enabled: ps.i > 0; onClicked: ps.i-- }
             SoftButton { text: "Later"; enabled: !!(ps.d && ps.i < ps.d.pairs.length - 1); onClicked: ps.i++ }
-            SoftButton { visible: !!(ps.d && ps.d.can_open); text: "Open the recording"; onClicked: Store.act("preview_open") }
+            SoftButton { visible: !!ps.d?.can_open; text: "Open the recording"; onClicked: Store.act("preview_open") }
             LinkButton { text: "This looks wrong"; size: 12; tint: Theme.textSoft; onClicked: { ps.close(); Store.act("preview_report", ps.i) } }
             SoftButton { text: "Close"; onClicked: ps.close() }
         }

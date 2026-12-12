@@ -204,6 +204,7 @@ impl App {
             fixed: Vec::new(),
             skipped: Vec::new(),
             detected: None,
+            detected_at: 0.0,
             picks: Default::default(),
             confirm: None,
             fleet: Default::default(),
@@ -1063,7 +1064,7 @@ impl App {
             self.update_notified = true;
             let (t, b) = (
                 format!("Stream Preflight v{} is available", u.latest),
-                "Open Preflight and click Update now.".to_string(),
+                "Update it with your AUR helper (for example: paru -Syu).".to_string(),
             );
             self.notify_away(ctx, &t, &b);
         }
@@ -1625,7 +1626,9 @@ impl App {
     }
 
     pub(super) fn check_fix_detected(&mut self) {
-        if self.step != 3 || self.detected.is_some() {
+        // Losing OBS makes OBS problems vanish from the list; that isn't a fix,
+        // and Fixes would otherwise move on by itself.
+        if self.step != 3 || self.detected.is_some() || !self.obs_connected() {
             return;
         }
         let Some(cur) = self.current_issue().cloned() else {
@@ -1752,107 +1755,7 @@ impl App {
         ));
         self.fixed.push(cur.id.clone());
         self.detected = Some(text);
+        self.detected_at = self.clock;
         self.detected_more = more;
-    }
-
-    pub(super) fn next_line(&self) -> String {
-        match self.screen {
-            Screen::Setup => match self.setup_page {
-                SetupPage::HowYouStream => {
-                    "Pick the style closest to how you stream, then click Done.".into()
-                }
-                SetupPage::ConnectObs => {
-                    if self.obs.as_ref().map(|o| o.connected).unwrap_or(false) {
-                        "Connected. Click Done to go back to Home.".into()
-                    } else {
-                        "Paste your OBS password and click Connect.".into()
-                    }
-                }
-            },
-            Screen::Preflight => match self.step {
-                1 => {
-                    if self.scan.is_some() {
-                        "Scanning your setup. This takes about 30 seconds.".into()
-                    } else {
-                        "Your scan is done. Continue to the test.".into()
-                    }
-                }
-                2 => {
-                    let phase = self.test_handle.as_ref().map(|h| h.phase());
-                    match phase {
-                        Some(Phase::Measuring) => {
-                            let (el, shots) = self.test_handle.as_ref().and_then(|h| h.state.lock().ok().map(|s| (s.elapsed, s.shots))).unwrap_or((0.0, 0));
-                            let target = self.test_handle.as_ref().and_then(|h| h.state.lock().ok().map(|s| s.target)).unwrap_or(livetest::TARGET_SECONDS);
-                            if el < target {
-                                "Keep playing. Preflight is measuring.".into()
-                            } else if shots < livetest::PREVIEW_SHOTS {
-                                "Keep playing a few more seconds while Preflight grabs frames for the viewer preview.".into()
-                            } else {
-                                "All done. Stop recording in OBS.".into()
-                            }
-                        }
-                        Some(Phase::WaitingForRecord) if self.show_bw_help => "Start your game, then Start Streaming and Start Recording in OBS (any order).".into(),
-                        Some(Phase::WaitingForRecord) => "Start your game, get into gameplay, then press Record in OBS.".into(),
-                        _ if self.test.is_some() && !self.want_new_test => "Test done. Continue to fix what it found.".into(),
-                        _ if !self.obs.as_ref().map(|o| o.connected).unwrap_or(false) => "Open OBS (with its WebSocket server on) so Preflight can watch for your recording.".into(),
-                        _ => "Start your game, get into gameplay, then press Record in OBS.".into(),
-                    }
-                }
-                3 => match (self.current_issue(), &self.detected) {
-                    (Some(_), Some(_)) => "Nice. Go to the next issue.".into(),
-                    (Some(i), None) if analysis::is_optional(i) && !self.optional_ok => "You've been through the important issues. Go through the optional ones, or continue to Ready to go live.".into(),
-                    (Some(_), None) => "Make the change shown above. Preflight usually notices by itself.".into(),
-                    (None, _) => "All issues handled. Next: Ready to go live.".into(),
-                },
-                _ => {
-                    if self.live.is_some() {
-                        "You're live. Preflight watches quietly from the tray and writes your stream summary.".into()
-                    } else if self.preflight_done {
-                        "Start streaming in OBS whenever you like.".into()
-                    } else {
-                        "Go down the checklist: fix what Preflight found or keep it as is, then tick the rest.".into()
-                    }
-                }
-            },
-            Screen::Results => {
-                let (imp, opt) = self.open_counts();
-                if imp + opt == 0 { "Nothing to fix right now.".into() } else { format!("{}. Fixes goes through them one at a time.", count_words(imp, opt)) }
-            }
-            Screen::InFlight => {
-                if self.live.is_some() {
-                    "Nothing to do. Preflight writes your stream summary when you end the stream.".into()
-                } else {
-                    "Not live. This page opens by itself when you start streaming in OBS.".into()
-                }
-            }
-            Screen::PostFlight => {
-                if self.live.is_some() {
-                    "You're live. Preflight watches quietly from the tray.".into()
-                } else if self.streams.is_empty() {
-                    "Leave Preflight open while you stream. You'll get a summary here when you end it.".into()
-                } else {
-                    "Here's how your stream went, and what to change next time.".into()
-                }
-            }
-            Screen::Home => {
-                let (imp, opt) = self.open_counts();
-                if !self.obs_connected() {
-                    "Connect OBS to get started. Everything else works without it.".into()
-                } else if self.test.is_none() && !self.st.game_memory.is_empty() {
-                    "Run a test with this game to measure it, or go through the fixes OBS's settings show.".into()
-                } else if self.test.is_none() {
-                    "Start your game, then run your first test.".into()
-                } else if imp > 0 {
-                    // Home's headline already says how many.
-                    "Go through the fixes one at a time.".into()
-                } else if opt > 0 {
-                    "Ready to stream. The optional fixes can wait.".into()
-                } else {
-                    "Ready. Start streaming in OBS whenever you like.".into()
-                }
-            }
-            Screen::Settings => "Change anything here at any time.".into(),
-            Screen::Help => "Something not working? Click Report a problem.".into(),
-        }
     }
 }

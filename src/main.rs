@@ -103,8 +103,9 @@ fn main() {
         std::env::consts::OS
     );
 
-    // Used by the one-line install commands: put Preflight in place, add the
-    // menu entry (and on Windows the Start menu and Installed apps entries), no window.
+    // Windows: put Preflight in place and add the Start menu and Installed
+    // apps entries, no window. (On Linux the AUR package does this.)
+    #[cfg(windows)]
     if std::env::args().any(|a| a == "--install") {
         match install::install() {
             Ok(p) => {

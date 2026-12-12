@@ -1,13 +1,13 @@
-# Test checklist for beta.15 (the 1.0 candidate)
+# Test checklist for beta.16 (the 1.0 candidate)
 
-Everything planned for 1.0 is in beta.15, in the new Kirigami window. Work through this list on a real setup before 1.0. Tick each line, and note the version, desktop (KDE or GNOME, Wayland or X11), GPU and OBS version at the top of your notes.
+Everything planned for 1.0 is in beta.16, in the new Kirigami window (beta.16 is beta.15 with the code tidied; nothing you see changed). Work through this list on a real setup before 1.0. Tick each line, and note the version, desktop (KDE or GNOME, Wayland or X11), GPU and OBS version at the top of your notes.
 
 If something goes wrong: **Help › Send a report**, read the report, and attach it to a GitHub issue.
 
 ## 1. Install
 
 - [ ] Old one-line install from beta.14 present: `stream-preflight --uninstall` removes it and keeps settings and history.
-- [ ] Beta.14's own updater doesn't offer beta.15 (it needs Qt, so it's AUR only).
+- [ ] Beta.14's own updater doesn't offer beta.15 or later (they need Qt, so they're AUR only).
 - [ ] AUR, binary: `packaging/aur/stream-preflight-bin` builds with `makepkg -si`, checks the signature in `prepare()`, pulls in Qt 6 and Kirigami, and installs to `/usr/bin` with one menu entry and the icon.
 - [ ] AUR, source: `packaging/aur/stream-preflight` builds, runs its tests and installs.
 - [ ] After an AUR install there's only one Stream Preflight in the app menu (the app doesn't add a second one).
@@ -28,7 +28,7 @@ If something goes wrong: **Help › Send a report**, read the report, and attach
 
 ## 2. First run and connecting
 
-- [ ] Fresh settings (move `~/.config/stream-preflight` aside): Get started shows four steps, in any order.
+- [ ] Fresh settings (move `~/.config/stream-preflight` aside): Get started shows two steps (Connect OBS, How you stream), in any order.
 - [ ] Connect OBS: the three drawings match OBS; pasting the password connects within a second.
 - [ ] Wrong password, OBS closed, WebSocket server off: each gives its own one-line reason and clears by itself once fixed.
 - [ ] The password is remembered after restart; a mistyped password never replaces a working one.
@@ -37,8 +37,11 @@ If something goes wrong: **Help › Send a report**, read the report, and attach
 
 - [ ] The ring shows one number and a word (Ready, Good, Needs work, Rough). Hovering explains which two scores it comes from.
 - [ ] The headline matches the Fixes badge count.
-- [ ] The main button glows: **See the N fixes** when something needs fixing, else **Run a 2-minute test** / **Test again**.
-- [ ] The four tiles (Game, OBS, PC, Network) show real values; Check appears only when that area has a fix to make. Clicking a tile opens Setup.
+- [ ] The main button glows: **See the N fixes** when something needs fixing, else **Run a 2-minute test**. With nothing important left after a test, the button is quiet (**Check with a short test**) and the headline says Ready to go live.
+- [ ] **Before you go live** appears when nothing important is left: mic muted, missing game audio, capture and the manual ticks. **Keep as is** and the ticks are remembered.
+- [ ] With no fixes left, **Changed today** lists what you changed in the last day.
+- [ ] There is no bar at the bottom of any page.
+- [ ] The four tiles (Game, OBS, PC, Network) show real values; Check appears only when that area has a fix to make. Clicking a tile opens Details.
 - [ ] **Fix next** shows the top fixes with where to change them and what you get; clicking one opens Fixes.
 - [ ] **Last stream** shows the bitrate line and dropped frames after a stream.
 - [ ] Narrow the window to about 1000 px: nothing overlaps.
@@ -79,27 +82,37 @@ If something goes wrong: **Help › Send a report**, read the report, and attach
 - [ ] Stream and record: **Upload during the test** shows the upload line, OBS upload, dropped, skipped and encoder users.
 - [ ] Record only: **This test** shows GPU, skipped, game FPS and encoder users, with the link to test streaming too.
 - [ ] After making a fix, the main button is **Check my changes**; the before-and-after card appears after the retest.
-- [ ] The viewer preview, details and test recording row still work.
+- [ ] The result is short: one line for each thing that affected the test. **Every number from this test** opens Details. The viewer preview link and the test recording row still work.
+- [ ] Before a test, the **Options** line says how Remember, Quick check, Notify and Sound are set; opening it shows the four checkboxes.
+- [ ] A test that's waiting for OBS to record shows the problem line at the top, with **Why?**.
 
-## 7. Fixes and Setup
+## 7. Fixes and Details
 
-- [ ] Fixes go one at a time; changing the setting in OBS is noticed by itself.
+- [ ] Fixes go one at a time. For an OBS setting, **Watching OBS** shows; change it in OBS and click Apply: Preflight says so and opens the next fix about 2 seconds later (**Next fix now** skips the wait).
+- [ ] For a game or PC setting, **I changed it** is there instead.
+- [ ] After the last fix (nothing important skipped), you're back on the Deck.
+- [ ] Close OBS while on a fix: the fix stays, and the problem line says Preflight can't reach OBS, with **Connect**.
 - [ ] **Show me where** draws the right place in OBS.
-- [ ] Setup (Alt+6) lists OBS, game and PC settings.
+- [ ] Details (Alt+6) lists OBS, game and PC settings. Typing in **Find a setting** narrows the list; **To look at** and **Kept** filter it, with counts.
+- [ ] Details shows where Preflight looked for each game, saved setups (save one), the last test's numbers and Before Preflight.
 - [ ] Advice matches your platform: Twitch 6000 kbps for 1080p60, YouTube 17000 (H.264) or 12000 (AV1/HEVC), Kick 8000. A 44.1 kHz sample rate isn't flagged.
 
 ## 8. Live
 
-- [ ] Start streaming: Live opens by itself (if that's on) with the LIVE pill and clock.
+- [ ] Start streaming: Live opens by itself (if that's on) with the Live badge, the clock and one line saying how it's going.
+- [ ] Tiles say **Dropped (your internet)** and **Skipped (your PC)**.
 - [ ] Bitrate, Steady or Unsteady, and the graph with the dashed target line.
 - [ ] **Where it's going** lists each stream and the recording with Good or Check.
 - [ ] Unplug the network briefly: the amber message says it's your upload, not your PC, and a notification arrives (at most every 5 minutes).
-- [ ] End the stream: the summary appears in History.
+- [ ] End the stream: the summary appears in History. History lists streams and tests (All / Streams / Tests); clicking a stream shows it on the right.
+- [ ] Settings has six tabs: General, Look, OBS & PCs, Notifications & tray, Privacy & data, About.
+- [ ] Clicking the game in the top bar offers **For this game:** Competitive, Balanced or Cinematic.
+- [ ] The tray says **Watching OBS**, or **Ready to go live** when nothing important is left; while live, "viewers get a clean stream" or "viewers see stutter".
 
 ## 9. Keyboard and screen reader
 
 - [ ] Tab reaches every rail item, tile, test choice and button, with a visible lime focus ring.
-- [ ] Alt+1 … Alt+6 open Deck, Test, Fixes, Live, History, Setup. Ctrl+K and the search icon open command search. `?` lists shortcuts. Esc closes dialogs.
+- [ ] Alt+1 … Alt+5 open Deck, Test, Fixes, Live, History; Alt+6 opens Details. Ctrl+K and the search icon open command search. `?` lists shortcuts. Esc closes dialogs.
 - [ ] With Orca on: rail items read their names and which one is selected; test choices read as radio buttons, checked or not; checklist lines read "…, done" or "…, waiting"; tiles read their label, value and Good or Check; the ring reads "85 of 100, Ready".
 
 ## 10. Appearance and comfort

@@ -11,11 +11,11 @@ ColumnLayout {
     visible: opt !== null
     Layout.fillWidth: true
     spacing: 6
-    Body { visible: ov.showName; text: ov.opt ? ov.opt.name : ""; strong: true; color: Theme.text; Layout.fillWidth: true }
-    Body { visible: !!(ov.opt && ov.opt.changes.length === 0); text: ov.opt ? ov.opt.menu : ""; size: 12; color: Theme.muted; Layout.fillWidth: true }
-    Body { visible: !!(ov.opt && !!ov.opt.explain); text: ov.opt && ov.opt.explain ? ov.opt.explain : ""; size: 12.5; Layout.fillWidth: true }
+    Body { visible: ov.showName; text: ov.opt?.name ?? ""; strong: true; color: Theme.text; Layout.fillWidth: true }
+    Body { visible: (ov.opt?.changes.length ?? 0) === 0; text: ov.opt?.menu ?? ""; size: 12; color: Theme.muted; Layout.fillWidth: true }
+    Body { visible: !!ov.opt?.explain; text: ov.opt && ov.opt.explain ? ov.opt.explain : ""; size: 12.5; Layout.fillWidth: true }
     Repeater {
-        model: ov.opt ? ov.opt.changes : []
+        model: ov.opt?.changes ?? []
         delegate: Rectangle {
             required property var modelData
             Layout.fillWidth: true

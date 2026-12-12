@@ -22,7 +22,7 @@ impl App {
         if self.st.live_alerts && level > self.live_alert_level && !quiet && !testing {
             let (title, body) = if l.dropped_pct >= l.enc_skipped_pct.unwrap_or(0.0) {
                 (
-                    "Your internet is dropping frames",
+                    "Your upload is struggling, not your PC",
                     format!(
                         "{:.1}% so far. Viewers may see buffering. Pausing downloads helps.",
                         l.dropped_pct
@@ -30,7 +30,7 @@ impl App {
                 )
             } else {
                 (
-                    "The encoder is falling behind",
+                    "Your PC is struggling, not your upload",
                     format!(
                         "{:.1}% of frames skipped so far. Capping your game's frame rate helps.",
                         l.enc_skipped_pct.unwrap_or(0.0)

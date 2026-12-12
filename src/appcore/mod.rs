@@ -223,6 +223,8 @@ pub struct App {
     fixed: Vec<String>,
     skipped: Vec<String>,
     detected: Option<String>,
+    /// When the current fix was seen in OBS (Fixes moves on a moment later).
+    detected_at: f64,
     /// Every change behind a "Spotted it" that names only the first one.
     detected_more: Vec<String>,
     picks: std::collections::HashMap<String, String>,
@@ -448,6 +450,21 @@ impl App {
             ctx.repaint_in(15_000);
         }
         self.pair_logic(ctx, t_now);
+        // Fixes moves on by itself a moment after Preflight sees the change,
+        // and ends on the Deck once nothing important is left.
+        if self.screen == Screen::Preflight
+            && self.step == 3
+            && self.detected.is_some()
+            && t_now - self.detected_at > 2.5
+        {
+            self.act(ctx, "fix", "next");
+        }
+        // Remember that OBS has been connected once: after that, losing it is
+        // a problem worth showing on every page.
+        if self.obs_connected() && !self.st.hints_seen.iter().any(|h| h == "obs_seen") {
+            self.st.hints_seen.push("obs_seen".into());
+            self.st.save();
+        }
         let now = ctx.time();
         // Watch for a recording automatically while on step 2.
         if self.screen == Screen::Preflight && self.step == 2 {
@@ -527,6 +544,18 @@ impl App {
             let ms = ((self.poll_next - now).max(0.5) * 1000.0) as u64;
             ctx.repaint_in(ms);
         }
+    }
+
+    /// Every fix in this round is made, kept or optional-and-skipped, with
+    /// no important one skipped.
+    fn fixes_finished(&self) -> bool {
+        !self.fix_queue.is_empty()
+            && self.current_issue().is_none()
+            && !self.fix_queue.iter().any(|i| {
+                self.skipped.contains(&i.id)
+                    && !analysis::is_optional(i)
+                    && !self.fixed.contains(&i.id)
+            })
     }
 
     pub fn on_exit(&mut self) {

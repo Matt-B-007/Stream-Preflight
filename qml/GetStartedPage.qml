@@ -8,7 +8,7 @@ ColumnLayout {
     id: gp
     spacing: 12
     // Only this page's data: while the page changes, the old page sees an empty one.
-    readonly property var p: Store.s.screen === "get_started" ? (Store.s.page || ({})) : ({})
+    readonly property var p: Store.view.screen === "get_started" ? (Store.view.page || ({})) : ({})
     readonly property bool connect: p.page === "connect"
 
     LinkButton { text: "‹ Back"; onClicked: Store.act("get_started_back") }
@@ -87,9 +87,9 @@ ColumnLayout {
         }
         Banner {
             visible: !!p.conn
-            tone: p.conn ? p.conn.tone : "info"
-            title: p.conn ? p.conn.head : ""
-            text: p.conn ? p.conn.line : ""
+            tone: p.conn?.tone ?? "info"
+            title: p.conn?.head ?? ""
+            text: p.conn?.line ?? ""
         }
         Fold {
             title: "OBS on another PC?"
@@ -103,7 +103,7 @@ ColumnLayout {
             }
         }
         GlowButton {
-            visible: !!(p.conn && p.conn.tone === "good")
+            visible: p.conn?.tone === "good"
             text: "Done"
             onClicked: Store.act("get_started_done")
         }
@@ -114,7 +114,7 @@ ColumnLayout {
         visible: !gp.connect
         Caps { text: "Get started · How you stream"; tint: Theme.accent }
         Body { text: "What matters most to you?"; titleFont: true; size: 26; color: Theme.text }
-        Body { text: "Preflight leans its advice this way. You can change it any time from the top bar."; Layout.fillWidth: true }
+        Body { text: "Preflight leans its advice this way. You can change it any time in Settings › General."; Layout.fillWidth: true }
         Repeater {
             model: p.style_lines || []
             delegate: ModeTile {

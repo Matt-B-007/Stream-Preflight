@@ -6,11 +6,13 @@ import QtQuick
 QtObject {
     id: store
     property var be: null
-    property var s: ({})
-    readonly property var shell: s.shell || ({})
-    readonly property var page: s.page || ({})
-    readonly property var dialogs: s.dialogs || ({})
-    readonly property string screen: s.screen || "deck"
+    // Three parts, each replaced only when Rust says it changed.
+    property var shell: ({})
+    // The page with its screen name (and the readings strip), as one part.
+    property var view: ({})
+    property var dialogs: ({})
+    readonly property var page: view.page || ({})
+    readonly property string screen: view.screen || "deck"
 
     // The window runs the logic straight after an action, so it shows at once.
     signal pump()

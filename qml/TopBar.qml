@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The top bar: the app's name, OBS, game, style and platforms, then search,
-// help and settings.
+// The top bar: the app's name, OBS and the game, then search, help and
+// settings. (How and where you stream are in Settings › General.)
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
@@ -27,8 +27,8 @@ Item {
             Layout.rightMargin: 10
         }
         Chip {
-            text: bar.sh.obs ? bar.sh.obs.text : ""
-            sub: bar.sh.obs ? bar.sh.obs.sub : ""
+            text: bar.sh.obs?.text ?? ""
+            sub: bar.sh.obs?.sub ?? ""
             dot: bar.sh.obs && bar.sh.obs.connected ? Theme.success : Theme.warn
             warn: !(bar.sh.obs && bar.sh.obs.connected)
             QQC2.ToolTip.visible: hovered
@@ -37,41 +37,34 @@ Item {
         }
         Chip {
             id: gameChip
-            text: bar.sh.game ? bar.sh.game.name : ""
+            text: bar.sh.game?.name ?? ""
             dot: bar.sh.game && bar.sh.game.running ? Theme.success : null
-            menu: bar.sh.game && bar.sh.game.choices.length > 0
+            // The game menu: switch game, and how you stream for this game
+            // (the default for every game is in Settings › General).
+            menu: !!bar.sh.game && (bar.sh.game.choices.length > 0 || !!bar.sh.game.style)
             onClicked: if (menu) gameMenu.popup(gameChip, 0, gameChip.height + 4)
             QQC2.Menu {
                 id: gameMenu
                 Repeater {
-                    model: bar.sh.game ? bar.sh.game.choices : []
+                    model: bar.sh.game?.choices ?? []
                     delegate: QQC2.MenuItem {
                         required property string modelData
                         text: modelData
                         onTriggered: Store.act("game", modelData)
                     }
                 }
+                QQC2.MenuSeparator { visible: (bar.sh.game?.choices.length ?? 0) > 0 && !!bar.sh.game?.style }
+                Repeater {
+                    model: bar.sh.game?.style ? [["Competitive", "highest frame rate first"], ["Balanced", "smooth game and a clean stream"], ["Cinematic", "best-looking game"]] : []
+                    delegate: QQC2.MenuItem {
+                        required property var modelData
+                        text: "For this game: " + modelData[0] + " · " + modelData[1]
+                        checkable: true
+                        checked: bar.sh.game?.style === modelData[0]
+                        onTriggered: Store.act("style", modelData[0])
+                    }
+                }
             }
-        }
-        Chip {
-            id: styleChip
-            text: bar.sh.style || ""
-            menu: true
-            QQC2.ToolTip.visible: hovered
-            QQC2.ToolTip.text: "How Preflight orders your fixes"
-            onClicked: styleMenu.popup(styleChip, 0, styleChip.height + 4)
-            QQC2.Menu {
-                id: styleMenu
-                QQC2.MenuItem { text: "Competitive · highest frame rate first"; onTriggered: Store.act("style", "Competitive") }
-                QQC2.MenuItem { text: "Balanced · smooth game and a clean stream"; onTriggered: Store.act("style", "Balanced") }
-                QQC2.MenuItem { text: "Cinematic · best-looking game"; onTriggered: Store.act("style", "Cinematic") }
-            }
-        }
-        Chip {
-            text: bar.sh.platforms || ""
-            QQC2.ToolTip.visible: hovered
-            QQC2.ToolTip.text: "Where you stream"
-            onClicked: Store.act("settings_tab", 0)
         }
         Item { Layout.fillWidth: true }
         Rectangle {
@@ -89,8 +82,8 @@ Item {
             Accessible.name: "Update available"
             QQC2.Menu {
                 id: updMenu
-                QQC2.MenuItem { text: "Version " + (bar.sh.update ? bar.sh.update.version : "") + " is out: update with your AUR helper"; enabled: false }
-                QQC2.MenuItem { text: "Updates & about"; onTriggered: Store.act("settings_tab", 2) }
+                QQC2.MenuItem { text: "Version " + (bar.sh.update?.version ?? "") + " is out: update with your AUR helper"; enabled: false }
+                QQC2.MenuItem { text: "Settings › About"; onTriggered: Store.act("settings_tab", 2) }
                 QQC2.MenuItem { text: "Skip this version"; onTriggered: Store.act("update_skip") }
             }
         }

@@ -9,7 +9,7 @@ ColumnLayout {
     id: lp
     spacing: 12
     // Only this page's data: while the page changes, the old page sees an empty one.
-    readonly property var p: Store.s.screen === "live" ? (Store.s.page || ({})) : ({})
+    readonly property var p: Store.view.screen === "live" ? (Store.view.page || ({})) : ({})
     readonly property bool wide: width >= 820
 
     // Not live.
@@ -26,56 +26,61 @@ ColumnLayout {
         QQC2.CheckBox { text: "Open this page by itself when I go live"; checked: !!p.auto; onToggled: Store.act("inflight_auto", checked) }
     }
 
-    // Live.
-    RowLayout {
-        visible: !!p.live
-        spacing: 10
-        Rectangle {
-            radius: height / 2
-            color: Theme.alpha(Theme.bad, 0.1)
-            border.color: Theme.alpha(Theme.bad, 0.6)
-            implicitWidth: lr.implicitWidth + 28
-            implicitHeight: lr.implicitHeight + 12
-            Accessible.role: Accessible.StaticText
-            Accessible.name: "Live for " + (p.clock || "")
-            RowLayout {
-                id: lr
-                anchors.centerIn: parent
-                spacing: 8
-                Rectangle {
-                    width: 8; height: 8; radius: 4; color: Theme.bad
-                    SequentialAnimation on opacity {
-                        running: !!(!Theme.reduceMotion && !!p.live)
-                        loops: Animation.Infinite
-                        NumberAnimation { to: 0.35; duration: 900 }
-                        NumberAnimation { to: 1; duration: 900 }
-                    }
-                }
-                Caps { text: "Live"; tint: Theme.bad }
-                Body { text: p.clock || ""; monoFont: true; size: 15; color: Theme.text }
-            }
-        }
-        Body { text: p.where || ""; color: Theme.textSoft }
-        Pill { text: p.verdict || ""; tone: p.vtone || "good"; Layout.leftMargin: 8 }
-        Body { text: p.vline || ""; size: 13; color: Theme.muted; Layout.fillWidth: true }
-    }
+    // Live: the badge and clock, then one line that says how it's going
+    // and whose problem it is (your upload or your PC).
     Rectangle {
-        visible: !!(!!p.live && !!p.message)
+        visible: !!p.live
         Layout.fillWidth: true
-        radius: 12
-        color: Theme.warnBg
-        border.color: Theme.alpha(Theme.warn, 0.5)
-        implicitHeight: mr.implicitHeight + 24
-        Accessible.role: Accessible.AlertMessage
-        Accessible.name: p.message ? p.message.bold + " " + p.message.rest : ""
+        radius: 16
+        color: Theme.card
+        border.color: p.message ? Theme.alpha(Theme.tone(p.vtone || "warn"), 0.55) : Theme.borderStrong
+        implicitHeight: hl.implicitHeight + 36
+        Accessible.role: p.message ? Accessible.AlertMessage : Accessible.StaticText
+        Accessible.name: "Live for " + (p.clock || "") + ". " + (p.message ? p.message.bold + " " + p.message.rest : (p.vline || ""))
         RowLayout {
-            id: mr
+            id: hl
             anchors.fill: parent
-            anchors.margins: 12
-            anchors.leftMargin: 16
-            spacing: 8
-            Body { text: p.message ? p.message.bold : ""; strong: true; color: Theme.warn }
-            Body { text: p.message ? p.message.rest : ""; Layout.fillWidth: true }
+            anchors.margins: 18
+            anchors.leftMargin: 22
+            spacing: 18
+            Rectangle {
+                radius: height / 2
+                color: Theme.alpha(Theme.bad, 0.1)
+                border.color: Theme.alpha(Theme.bad, 0.6)
+                implicitWidth: lr.implicitWidth + 28
+                implicitHeight: lr.implicitHeight + 14
+                RowLayout {
+                    id: lr
+                    anchors.centerIn: parent
+                    spacing: 8
+                    Rectangle {
+                        width: 8; height: 8; radius: 4; color: Theme.bad
+                        SequentialAnimation on opacity {
+                            running: !Theme.reduceMotion && !!p.live
+                            loops: Animation.Infinite
+                            NumberAnimation { to: 0.35; duration: 900 }
+                            NumberAnimation { to: 1; duration: 900 }
+                        }
+                    }
+                    Caps { text: "Live"; tint: Theme.bad }
+                    Body { text: p.clock || ""; monoFont: true; size: 15; color: Theme.text }
+                }
+            }
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 2
+                Body {
+                    text: p.message ? p.message.bold : (p.vline || "")
+                    titleFont: true; size: 20
+                    color: Theme.tone(p.vtone || "good")
+                    Layout.fillWidth: true
+                }
+                Body {
+                    text: p.message ? p.message.rest : (p.where || "")
+                    size: 13; color: p.message ? Theme.textSoft : Theme.muted
+                    Layout.fillWidth: true
+                }
+            }
         }
     }
     GridLayout {
@@ -89,7 +94,7 @@ ColumnLayout {
             Layout.preferredWidth: 6
             RowLayout {
                 Caps { text: "Bitrate, last 10 minutes"; Layout.fillWidth: true }
-                Body { visible: !!p.steady; text: p.steady ? p.steady.word : ""; size: 13; color: p.steady ? Theme.tone(p.steady.tone) : Theme.text }
+                Body { visible: !!p.steady; text: p.steady?.word ?? ""; size: 13; color: p.steady ? Theme.tone(p.steady.tone) : Theme.text }
             }
             RowLayout {
                 spacing: 8

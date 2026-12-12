@@ -49,7 +49,7 @@ const HELP_TOPICS: [(&str, &[&str]); 6] = [
         &[
             "Preflight reads a game's settings file, which only exists after you've launched the game once and changed a setting.",
             "Launch the game, open its graphics settings, change anything and change it back, then quit. Rescan in Preflight.",
-            "Settings › General › Games shows exactly where Preflight looked.",
+            "Details › Your games shows exactly where Preflight looked.",
             "Games without a profile still get tested: Preflight finds them by their GPU use while you play.",
         ],
     ),
@@ -73,7 +73,7 @@ const HELP_TOPICS: [(&str, &[&str]); 6] = [
         "The upload test failed",
         &[
             "Preflight sends a few short bursts of data to measure your upload. A firewall, VPN or busy connection can stop it.",
-            "Pause big downloads or uploads and try again: Setup › Read again runs it once more.",
+            "Pause big downloads or uploads and try again: Details › Read again runs it once more.",
             "For a real Twitch measurement, run a stream-and-record test with ?bandwidthtest=true. Remove it afterwards: Preflight reminds you.",
         ],
     ),
@@ -82,7 +82,7 @@ const HELP_TOPICS: [(&str, &[&str]); 6] = [
         &[
             "Click \"This looks wrong\" next to it, or Report a problem above.",
             "The report has no passwords, stream keys, names or scene names. You can read it before you send it.",
-            "If it only happens sometimes, turn on \"Record more detail\" in Settings › Updates & about, make it happen, then report.",
+            "If it only happens sometimes, turn on \"Record more detail\" in Settings › About, make it happen, then report.",
         ],
     ),
 ];
@@ -318,15 +318,19 @@ impl App {
         } else {
             "Your settings"
         };
+        // OBS settings Preflight can see change by itself; game and PC ones it can't.
+        let watching =
+            analysis::place_of(&issue.id) == analysis::Place::Obs && self.obs_connected();
         v["issue"] = json!({
             "id": issue.id,
             "where": where_line,
+            "watching": watching,
             "heading": heading,
             "sub": if analysis::goal_of(&issue.id).is_some() { main.as_ref().map(|o| o.name.clone()) } else { None },
             "detected": detected.map(|t| json!({
                 "text": format!("Spotted it: {t}"),
                 "more": self.detected_more,
-                "note": if cur_measured(&issue.id) { "Check my changes at the end will measure the difference." } else { "Re-checked automatically." },
+                "note": if cur_measured(&issue.id) { "Moving on. A short test at the end measures the difference." } else { "Moving on to the next one." },
             })),
             "no_options": issue.options.is_empty(),
             "main": main.as_ref().map(opt_json),
@@ -556,6 +560,33 @@ impl App {
     // -----------------------------------------------------------------------
     // Setup (Your setup)
 
+    /// "You chose to keep": kept fixes, kept go-live checks, options not to suggest.
+    fn kept_list(&self) -> Vec<Value> {
+        self.st.kept_issues.iter().map(|id| {
+            let title = self.analysis.issues.iter().find(|i| &i.id == id).map(|i| i.title.trim_end_matches('.').to_string()).unwrap_or_else(|| id.clone());
+            json!({"title": title, "act": format!("unkeep:{id}"), "button": "Fix it after all"})
+        }).chain(self.st.go_kept.iter().map(|k| json!({
+            "title": match k.as_str() { "mic" => "Before you go live: microphone check", "audio" => "Before you go live: game audio check", "capture" => "Before you go live: whole-screen capture",
+                "cam" => "Before you go live: hidden webcam", "rec" => "Before you go live: other recorders running", _ => "Before you go live: OBS check" },
+            "act": format!("unkeep_go:{k}"), "button": "Check it again"}))).chain(self.st.hidden_options.iter().enumerate().map(|(i, h)| json!({
+            "title": format!("Not suggested: {}", h.label), "act": format!("unhide:{i}"), "button": "Suggest again"}))).collect()
+    }
+
+    /// Your games, and what Preflight read for each.
+    fn games_list(&self) -> Vec<Value> {
+        self.games.iter().filter(|g| g.relevant() || g.installed).map(|g| {
+            let (tone, label, detail) = if g.settings_read > 0 {
+                ("good", "Read", format!("Settings read ({} settings)", g.current.len()))
+            } else if g.installed {
+                ("warn", "Waiting", "Not launched on this PC yet. Launch it once and change any setting, and Preflight will read it.".to_string())
+            } else {
+                ("muted", "Not found", "Not installed on this PC.".to_string())
+            };
+            json!({"name": g.name, "tone": tone, "label": label, "detail": detail,
+                "looked": g.files.iter().map(|f| format!("{} {}", if f.found { "Found:" } else { "Not found:" }, f.shown_path)).collect::<Vec<_>>()})
+        }).collect()
+    }
+
     pub(super) fn snap_setup_page(&self) -> Value {
         let a = &self.analysis;
         let rows = |rs: &[analysis::SetupRow]| -> Value {
@@ -641,6 +672,10 @@ impl App {
             "report_helps": a.setup.report_helps,
             "pc": rows(&a.setup.pc),
             "fleet": fleet,
+            "kept": self.kept_list(),
+            "games": self.games_list(),
+            "originals": self.history.originals.iter().map(|(g, m)| json!({"game": g, "rows": m.iter().map(|(k, o)| json!([k, format!("was {}", o.first_value), format!("now {}", o.last_value), o.first_value != o.last_value])).collect::<Vec<_>>()})).collect::<Vec<_>>(),
+            "setups": self.history.setups.iter().rev().map(|s| json!([s.name, history::fmt_time(s.time), s.score, format!("{} · {}", s.output, s.encoder)])).collect::<Vec<_>>(),
             "encoders": encoders,
             "viewers": {"now": a.current_output, "recommended": if a.recommended_output != a.current_output && a.recommended_output != "—" { Some(a.recommended_output.clone()) } else { None }},
             "checks": a.checks.iter().map(|c| json!({"name": c.name, "tone": status_name(c.status), "label": c.label, "metric": c.metric, "note": c.note, "measured": c.measured})).collect::<Vec<_>>(),
@@ -761,8 +796,10 @@ impl App {
         for c in &self.st.change_log {
             evs.push((c.time, json!({"when": history::fmt_time(c.time), "kind": "Change", "tone": "warn", "text": c.text, "sub": ""})));
         }
-        for (st, p) in self.streams.iter().zip(&self.stream_sums) {
-            evs.push((st.started_at, json!({"when": history::fmt_time(st.started_at), "kind": "Stream", "tone": "good",
+        for (i, (st, p)) in self.streams.iter().zip(&self.stream_sums).enumerate() {
+            // "i" opens that stream on the right; only the newest ones can be opened.
+            let open = (i < OPEN_STREAMS).then_some(i);
+            evs.push((st.started_at, json!({"when": history::fmt_time(st.started_at), "kind": "Stream", "tone": "good", "i": open, "sel": open == Some(self.stream_sel.min(self.streams.len().saturating_sub(1))),
                 "text": format!("{} · {}{}", crate::streamwatch::fmt_duration(p.duration), p.grade, if st.bandwidth_test { " (test stream)" } else { "" }), "sub": ""})));
         }
         evs.sort_by_key(|e| -e.0);
@@ -839,25 +876,6 @@ impl App {
         } else {
             st.platforms.clone()
         };
-        let kept: Vec<Value> = st.kept_issues.iter().map(|id| {
-            let title = self.analysis.issues.iter().find(|i| &i.id == id).map(|i| i.title.trim_end_matches('.').to_string()).unwrap_or_else(|| id.clone());
-            json!({"title": title, "act": format!("unkeep:{id}"), "button": "Fix it after all"})
-        }).chain(st.go_kept.iter().map(|k| json!({
-            "title": match k.as_str() { "mic" => "Ready to go live: microphone check", "audio" => "Ready to go live: game audio check", "capture" => "Ready to go live: whole-screen capture",
-                "cam" => "Ready to go live: hidden webcam", "rec" => "Ready to go live: other recorders running", _ => "Ready to go live: OBS check" },
-            "act": format!("unkeep_go:{k}"), "button": "Check it again"}))).chain(st.hidden_options.iter().enumerate().map(|(i, h)| json!({
-            "title": format!("Not suggested: {}", h.label), "act": format!("unhide:{i}"), "button": "Suggest again"}))).collect();
-        let games: Vec<Value> = self.games.iter().filter(|g| g.relevant() || g.installed).map(|g| {
-            let (tone, label, detail) = if g.settings_read > 0 {
-                ("good", "Read", format!("Settings read ({} settings)", g.current.len()))
-            } else if g.installed {
-                ("warn", "Waiting", "Not launched on this PC yet. Launch it once and change any setting, and Preflight will read it.".to_string())
-            } else {
-                ("muted", "Not found", "Not installed on this PC.".to_string())
-            };
-            json!({"name": g.name, "tone": tone, "label": label, "detail": detail,
-                "looked": g.files.iter().map(|f| format!("{} {}", if f.found { "Found:" } else { "Not found:" }, f.shown_path)).collect::<Vec<_>>()})
-        }).collect();
         let now = crate::util::unix_now();
         let recs = &st.pending_recordings;
         let rec_size: u64 = recs.iter().map(|r| r.size).sum();
@@ -868,7 +886,7 @@ impl App {
             .map(|o| format!("Connected · OBS {}", o.obs_version));
         json!({
             "tab": self.settings_tab,
-            "tabs": [["General", 0], ["OBS & PCs", settings::TAB_OBS], ["Notifications & tray", settings::TAB_TRAY], ["Privacy", settings::TAB_PRIVACY], ["Updates & about", settings::TAB_UPDATES]],
+            "tabs": [["General", settings::TAB_GENERAL], ["Look", settings::TAB_APPEARANCE], ["OBS & PCs", settings::TAB_OBS], ["Notifications & tray", settings::TAB_TRAY], ["Privacy & data", settings::TAB_PRIVACY], ["About", settings::TAB_UPDATES]],
             "values": {
                 "default_style": format!("{:?}", st.default_style),
                 "theme": format!("{:?}", st.theme),
@@ -893,8 +911,6 @@ impl App {
             "several": platforms.len() > 1,
             "limits_note": crate::network::limits(st.platform).note,
             "has_tray": has_tray,
-            "kept": kept,
-            "games": games,
             "conn": conn,
             "conn_state": conn_state,
             "password_set": !self.password.is_empty(),

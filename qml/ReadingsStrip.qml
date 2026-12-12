@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The readings strip above Fixes, Ready and Your setup: what the last test
+// The readings strip above Fixes and Details: what the last test
 // (or the stream, while live) measured, each with a small graph.
 import QtQuick
 import QtQuick.Layouts
 
 RowLayout {
     id: rs
-    readonly property var tiles: Store.s.readings || []
+    readonly property var tiles: Store.view.readings || []
     visible: tiles.length > 0
     spacing: 12
     Repeater {

@@ -8,10 +8,10 @@ ColumnLayout {
     id: sp
     spacing: 12
     // Only this page's data: while the page changes, the old page sees an empty one.
-    readonly property var p: Store.s.screen === "settings" ? (Store.s.page || ({})) : ({})
+    readonly property var p: Store.view.screen === "settings" ? (Store.view.page || ({})) : ({})
     readonly property var v: p.values || ({})
-    // Old tab numbers (Appearance, Advanced, About) land on the tab that has them now.
-    readonly property int tab: ({ 1: 0, 6: 3, 7: 2 })[p.tab] ?? (p.tab || 0)
+    // Old tab numbers (Advanced, About) land on the tab that has them now.
+    readonly property int tab: ({ 6: 2, 7: 2 })[p.tab] ?? (p.tab || 0)
 
     function set(key, value) { Store.act("set", key + "=" + JSON.stringify(value)) }
 
@@ -57,7 +57,7 @@ ColumnLayout {
     Card {
         visible: sp.tab === 0
         Heading { text: "How you stream" }
-        Body { text: "Preflight's advice leans towards this. You can change it for one game from the top bar."; size: 12; color: Theme.muted; Layout.fillWidth: true }
+        Body { text: "Preflight's advice leans towards this. To change it for one game, click the game in the top bar."; size: 12; color: Theme.muted; Layout.fillWidth: true }
         Repeater {
             model: p.style_lines || []
             delegate: QQC2.RadioButton {
@@ -83,7 +83,7 @@ ColumnLayout {
                         Layout.fillWidth: true
                         Layout.preferredWidth: 1
                         Layout.fillHeight: true
-                        checked: !!(p.q && p.q[0] === index)
+                        checked: p.q?.[0] === index
                         text: modelData[0]
                         desc: modelData[1]
                         onClicked: Store.act("q_game", index)
@@ -102,7 +102,7 @@ ColumnLayout {
                         Layout.fillWidth: true
                         Layout.preferredWidth: 1
                         Layout.fillHeight: true
-                        checked: !!(p.q && p.q[1] === index)
+                        checked: p.q?.[1] === index
                         text: modelData[0]
                         desc: modelData[1]
                         onClicked: Store.act("q_fps", index)
@@ -161,7 +161,16 @@ ColumnLayout {
             QQC2.RadioButton { text: "An OBS plugin (a separate output for each platform)"; checked: sp.v.multistream_how === "plugin"; onClicked: sp.set("multistream_how", "plugin") }
             QQC2.RadioButton { text: "A restream service (Restream or similar: one upload)"; checked: sp.v.multistream_how === "service"; onClicked: sp.set("multistream_how", "service") }
         }
-        Heading { text: "Look" }
+        Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border; Layout.topMargin: 6 }
+        RowLayout {
+            Body { text: "Kept settings and your games are in Details now."; size: 13; color: Theme.muted; Layout.fillWidth: true }
+            LinkButton { text: "Open Details"; size: 13; onClicked: Store.act("nav", "details") }
+        }
+    }
+
+    // ---------------------------------------------------------------- Look
+    Card {
+        visible: sp.tab === 1
         RowLayout {
             Body { text: "Theme"; color: Theme.text; Layout.fillWidth: true }
             Repeater {
@@ -183,31 +192,6 @@ ColumnLayout {
         SwitchRow { key: "backdrop_grid"; label: "Grid in the background"; on: !!sp.v.backdrop_grid }
         SwitchRow { key: "reduce_motion"; label: "Reduce motion (no animations, plain background)"; on: !!sp.v.reduce_motion }
         SwitchRow { key: "advanced_view"; label: "Advanced view: show the technical reasons by default"; on: !!sp.v.advanced_view }
-        Heading { text: "You chose to keep" }
-        Body { visible: (p.kept || []).length === 0; text: "Nothing. When you choose Keep as is or Don't suggest this again, it's listed here."; size: 12; color: Theme.muted; Layout.fillWidth: true }
-        Repeater {
-            model: p.kept || []
-            delegate: RowLayout {
-                required property var modelData
-                Layout.fillWidth: true
-                Body { text: modelData.title; Layout.fillWidth: true }
-                SoftButton { text: modelData.button; onClicked: { var a = modelData.act.split(":"); Store.act(a[0], a.slice(1).join(":")) } }
-            }
-        }
-        Heading { text: "Games" }
-        Repeater {
-            model: p.games || []
-            delegate: ColumnLayout {
-                required property var modelData
-                Layout.fillWidth: true
-                spacing: 1
-                RowLayout {
-                    Body { text: modelData.name; color: Theme.text; Layout.fillWidth: true }
-                    Pill { text: modelData.label; tone: modelData.tone }
-                }
-                Body { text: modelData.detail; size: 12; color: Theme.muted; Layout.fillWidth: true }
-            }
-        }
     }
 
     // ---------------------------------------------------------- OBS & PCs
@@ -216,10 +200,10 @@ ColumnLayout {
         Heading { text: "OBS connection" }
         Body { text: p.conn || "Not connected"; color: p.conn ? Theme.success : Theme.muted }
         Banner {
-            visible: !!(!!p.conn_state && !p.conn)
-            tone: p.conn_state ? p.conn_state.tone : "info"
-            title: p.conn_state ? p.conn_state.head : ""
-            text: p.conn_state ? p.conn_state.line : ""
+            visible: !!p.conn_state && !p.conn
+            tone: p.conn_state?.tone ?? "info"
+            title: p.conn_state?.head ?? ""
+            text: p.conn_state?.line ?? ""
         }
         GridLayout {
             columns: 2
@@ -251,7 +235,7 @@ ColumnLayout {
                 delegate: QQC2.RadioButton {
                     required property var modelData
                     text: modelData[0].replace("&", "&&")
-                    checked: !!(p.pcs && p.pcs.role === modelData[2])
+                    checked: p.pcs?.role === modelData[2]
                     onClicked: Store.act("pc_role", modelData[1])
                 }
             }
@@ -260,14 +244,14 @@ ColumnLayout {
             visible: !!(p.pcs && p.pcs.role !== "One")
             Layout.fillWidth: true
             Body { text: p.pcs ? (p.pcs.paired ? (p.pcs.peer || "Paired") : "Not paired yet") : ""; color: Theme.text; Layout.fillWidth: true }
-            Body { visible: !!(p.pcs && !!p.pcs.status); text: p.pcs && p.pcs.status ? p.pcs.status : ""; size: 12; color: Theme.muted; Layout.fillWidth: true }
+            Body { visible: !!p.pcs?.status; text: p.pcs && p.pcs.status ? p.pcs.status : ""; size: 12; color: Theme.muted; Layout.fillWidth: true }
             RowLayout {
                 visible: !!(p.pcs && !p.pcs.paired)
-                Body { visible: !!(p.pcs && !!p.pcs.code); text: p.pcs && p.pcs.code ? "Code for the other PC: " + p.pcs.code : ""; monoFont: true; color: Theme.accent }
+                Body { visible: !!p.pcs?.code; text: p.pcs && p.pcs.code ? "Code for the other PC: " + p.pcs.code : ""; monoFont: true; color: Theme.accent }
                 QQC2.TextField { id: pcode; placeholderText: "Code from the other PC"; Accessible.name: "Pairing code" }
                 SoftButton { text: "Pair"; onClicked: Store.act("pair_code", pcode.text) }
             }
-            SoftButton { visible: !!(p.pcs && p.pcs.paired); text: "Unpair"; onClicked: Store.act("unpair") }
+            SoftButton { visible: !!p.pcs?.paired; text: "Unpair"; onClicked: Store.act("unpair") }
         }
     }
 
@@ -291,7 +275,7 @@ ColumnLayout {
         SwitchRow { key: "start_in_tray"; label: "Start hidden in the tray"; on: !!sp.v.start_in_tray }
     }
 
-    // ------------------------------------------------------------- Privacy
+    // ---------------------------------------------------- Privacy & data
     Card {
         visible: sp.tab === 3
         Heading { text: "What Preflight keeps" }
@@ -330,8 +314,29 @@ ColumnLayout {
         }
     }
 
+    // --------------------------------------------------------------- About
     Card {
-        visible: sp.tab === 3
+        visible: sp.tab === 2
+        Heading { text: "Stream Preflight " + (p.version || "") }
+        Body { text: "Updates come through the AUR (stream-preflight-bin). Your AUR helper installs them with the rest of your system."; Layout.fillWidth: true }
+        RowLayout {
+            SoftButton { text: "Check for a new version"; onClicked: Store.act("check_updates") }
+            Body { text: p.update || ""; Layout.fillWidth: true }
+        }
+        Body { text: p.last_checked || ""; size: 12; color: Theme.muted }
+        SwitchRow { key: "updates_auto"; label: "Check for updates once a day"; on: !!sp.v.updates_auto }
+        SwitchRow { key: "updates_beta"; label: "Include betas"; on: !!sp.v.updates_beta }
+        Heading { text: "About" }
+        Body { text: "Free software under the GPL-3.0-or-later. Source and issues: github.com/Matt-B-007/Stream-Preflight"; Layout.fillWidth: true }
+        RowLayout {
+            SoftButton { text: "What's new"; onClicked: Store.act("whats_new", true) }
+            SoftButton { text: "Keyboard shortcuts"; onClicked: Store.act("shortcuts", true) }
+            SoftButton { text: "Take the tour again"; onClicked: Store.act("tour", "start") }
+        }
+    }
+
+    Card {
+        visible: sp.tab === 2
         Heading { text: "Troubleshooting" }
         RowLayout {
             Body { text: "Self-test"; strong: true; color: Theme.text; Layout.fillWidth: true }
@@ -353,26 +358,5 @@ ColumnLayout {
         Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
         SwitchRow { key: "detailed_log"; label: "Record more detail (for problems that only happen sometimes)"; sub: "Turn this on, make the problem happen, then report it. It turns off when you close Preflight."; on: !!sp.v.detailed_log }
         SoftButton { text: "Open reports folder"; onClicked: Store.act("open_reports") }
-    }
-
-    // ---------------------------------------------------- Updates & about
-    Card {
-        visible: sp.tab === 2
-        Heading { text: "Stream Preflight " + (p.version || "") }
-        Body { text: "Updates come through the AUR (stream-preflight-bin). Your AUR helper installs them with the rest of your system."; Layout.fillWidth: true }
-        RowLayout {
-            SoftButton { text: "Check for a new version"; onClicked: Store.act("check_updates") }
-            Body { text: p.update || ""; Layout.fillWidth: true }
-        }
-        Body { text: p.last_checked || ""; size: 12; color: Theme.muted }
-        SwitchRow { key: "updates_auto"; label: "Check for updates once a day"; on: !!sp.v.updates_auto }
-        SwitchRow { key: "updates_beta"; label: "Include betas"; on: !!sp.v.updates_beta }
-        Heading { text: "About" }
-        Body { text: "Free software under the GPL-3.0-or-later. Source and issues: github.com/Matt-B-007/Stream-Preflight"; Layout.fillWidth: true }
-        RowLayout {
-            SoftButton { text: "What's new"; onClicked: Store.act("whats_new", true) }
-            SoftButton { text: "Keyboard shortcuts"; onClicked: Store.act("shortcuts", true) }
-            SoftButton { text: "Take the tour again"; onClicked: Store.act("tour", "start") }
-        }
     }
 }

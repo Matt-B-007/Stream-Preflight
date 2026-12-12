@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The frame around every screen: sidebar, top status bar, Next bar, banners and toasts.
+//! The frame around every screen: sidebar, top status bar, banners and toasts, and the next step for Ctrl+Enter.
 
 use super::*;
 
@@ -68,7 +68,7 @@ impl App {
                             // Fixes made since this test: measuring them is the next step.
                             Some(("Check my changes".into(), NextAct::CheckChanges))
                         } else if open.is_empty() {
-                            Some(("Ready to go live".into(), NextAct::Step(4)))
+                            Some(("Back to the Deck".into(), NextAct::Step(4)))
                         } else if important == 0 {
                             Some(("See the optional fixes".into(), NextAct::Step(3)))
                         } else {
@@ -88,7 +88,7 @@ impl App {
                 3 => match (self.current_issue(), &self.detected) {
                     (Some(_), Some(_)) => Some(("Next fix".into(), NextAct::NextIssue)),
                     (Some(i), None) if analysis::is_optional(i) && !self.optional_ok => Some((
-                        "Ready to go live".into(),
+                        "Back to the Deck".into(),
                         NextAct::FixAction("skip_optional"),
                     )),
                     (Some(_), None) => Some(("I changed it".into(), NextAct::FixAction("manual"))),
@@ -96,7 +96,7 @@ impl App {
                         if self.fixed.iter().any(|id| cur_measured(id)) || !self.fixed.is_empty() {
                             Some(("Check my changes".into(), NextAct::CheckChanges))
                         } else {
-                            Some(("Ready to go live".into(), NextAct::Step(4)))
+                            Some(("Back to the Deck".into(), NextAct::Step(4)))
                         }
                     }
                     (None, _) => Some(("Go to the test".into(), NextAct::Step(2))),
@@ -119,7 +119,7 @@ impl App {
                 {
                     Some(("Go to the next fix".into(), NextAct::Step(3)))
                 } else {
-                    Some(("Ready to go live".into(), NextAct::Step(4)))
+                    Some(("Back to the Deck".into(), NextAct::Step(4)))
                 }
             }
             Screen::PostFlight if self.streams.is_empty() && self.live.is_none() => {

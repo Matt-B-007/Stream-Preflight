@@ -15,6 +15,6 @@ RowLayout {
         Caps { text: kick; tint: Theme.accent }
         Body { text: title; titleFont: true; size: 22; color: Theme.text; Layout.fillWidth: true }
     }
-    ScoreDial { value: scores ? scores.smooth : null; label: "How smooth it ran" }
-    ScoreDial { value: scores ? scores.setup : null; label: "Your settings" }
+    ScoreDial { value: scores?.smooth ?? null; label: "How smooth it ran" }
+    ScoreDial { value: scores?.setup ?? null; label: "Your settings" }
 }

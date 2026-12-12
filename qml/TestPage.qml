@@ -9,7 +9,7 @@ ColumnLayout {
     id: tp
     spacing: 12
     // Only this page's data: while the page changes, the old page sees an empty one.
-    readonly property var p: Store.s.screen === "test" ? (Store.s.page || ({})) : ({})
+    readonly property var p: Store.view.screen === "test" ? (Store.view.page || ({})) : ({})
     readonly property bool wide: width >= 820
 
     PreflightExtras {}
@@ -84,13 +84,18 @@ ColumnLayout {
                     text: "Preflight shows where to turn on Twitch's bandwidth test in OBS, and reminds you to turn it off before you go live for real."
                 }
             }
-            Flow {
-                Layout.fillWidth: true
-                spacing: 16
-                QQC2.CheckBox { text: "Remember my choice"; checked: !!p.remember; onToggled: Store.act("remember", checked) }
-                QQC2.CheckBox { text: "Quick check (1 minute, record only)"; checked: !!p.quick; onToggled: Store.act("quick", checked) }
-                QQC2.CheckBox { text: "Notify me when it's done"; checked: !!p.notify; onToggled: Store.act("notify", checked) }
-                QQC2.CheckBox { text: "Play a sound too"; checked: !!p.sound; onToggled: Store.act("sound", checked) }
+            // The extras fold into one line; the line says how they're set.
+            Fold {
+                title: "Options · " + [p.quick ? "about 1 minute" : "about 2 minutes", p.remember ? "remembered" : "", p.notify ? "notify when done" : "", p.sound ? "with a sound" : ""].filter(function (x) { return x.length > 0 }).join(" · ")
+                strong: false
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: 16
+                    QQC2.CheckBox { text: "Remember my choice"; checked: !!p.remember; onToggled: Store.act("remember", checked) }
+                    QQC2.CheckBox { text: "Quick check (1 minute, record only)"; checked: !!p.quick; onToggled: Store.act("quick", checked) }
+                    QQC2.CheckBox { text: "Notify me when it's done"; checked: !!p.notify; onToggled: Store.act("notify", checked) }
+                    QQC2.CheckBox { text: "Play a sound too"; checked: !!p.sound; onToggled: Store.act("sound", checked) }
+                }
             }
             Body { text: "Then, in OBS"; strong: true; size: 15; color: Theme.text; Layout.topMargin: 6 }
             Repeater {
@@ -106,7 +111,6 @@ ColumnLayout {
                     }
                 }
             }
-            Body { visible: !!p.still_waiting; text: "Still waiting. Check that OBS shows a red Record button and a running timer."; size: 12; color: Theme.warn; Layout.fillWidth: true }
             Body { visible: !!p.twitch; text: "Afterwards, remove ?bandwidthtest=true again, or your next stream won't reach viewers. Preflight keeps reminding you until you confirm."; size: 12; color: Theme.muted; Layout.fillWidth: true }
             Rectangle {
                 visible: !!p.last_time
@@ -118,9 +122,9 @@ ColumnLayout {
                     id: lt
                     anchors.fill: parent
                     anchors.margins: 10
-                    Body { text: p.last_time ? p.last_time.head : ""; strong: true; color: Theme.text }
-                    Body { text: p.last_time ? p.last_time.text : ""; Layout.fillWidth: true }
-                    Body { visible: !!(p.last_time && p.last_time.open.length > 0); text: p.last_time ? p.last_time.open : ""; size: 12; color: Theme.muted; Layout.fillWidth: true }
+                    Body { text: p.last_time?.head ?? ""; strong: true; color: Theme.text }
+                    Body { text: p.last_time?.text ?? ""; Layout.fillWidth: true }
+                    Body { visible: (p.last_time?.open.length ?? 0) > 0; text: p.last_time?.open ?? ""; size: 12; color: Theme.muted; Layout.fillWidth: true }
                 }
             }
             RecordingRow { rec: p.last_recording || null; label: "Your last test recording is still saved:" }
@@ -251,7 +255,7 @@ ColumnLayout {
                 spacing: 6
                 Caps { text: "Test finished"; tint: Theme.accent }
                 Body { text: p.head || ""; titleFont: true; size: 26; color: Theme.text; Layout.fillWidth: true }
-                Body { visible: !!p.sub; text: p.sub ? p.sub.text : ""; color: p.sub ? Theme.tone(p.sub.tone) : Theme.text; Layout.fillWidth: true }
+                Body { visible: !!p.sub; text: p.sub?.text ?? ""; color: p.sub ? Theme.tone(p.sub.tone) : Theme.text; Layout.fillWidth: true }
                 Flow {
                     Layout.fillWidth: true
                     Layout.topMargin: 4
@@ -278,133 +282,96 @@ ColumnLayout {
             }
         }
     }
-    GridLayout {
-        visible: p.view === "done"
-        Layout.fillWidth: true
-        columns: tp.wide ? 2 : 1
-        columnSpacing: 16
-        rowSpacing: 12
-        ColumnLayout {
-            Layout.alignment: Qt.AlignTop
-            Layout.preferredWidth: 6
-            Layout.fillWidth: true
-            spacing: 8
-            Body { text: "What else affected the test"; strong: true; size: 16; color: Theme.text }
-            Repeater {
-                model: p.view === "done" ? p.causes.filter(function (c) { return c.check }) : []
-                delegate: Rectangle {
-                    required property var modelData
-                    Layout.fillWidth: true
-                    radius: 12
-                    color: Theme.card
-                    border.color: Theme.alpha(Theme.warn, 0.45)
-                    implicitHeight: cr.implicitHeight + 24
-                    Accessible.role: Accessible.StaticText
-                    Accessible.name: "Check: " + modelData.title + ". " + modelData.body
-                    RowLayout {
-                        id: cr
-                        anchors.fill: parent
-                        anchors.margins: 12
-                        anchors.leftMargin: 16
-                        anchors.rightMargin: 16
-                        spacing: 12
-                        Pill { text: "Check"; tone: "warn"; Layout.alignment: Qt.AlignTop }
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 3
-                            Body { text: modelData.title; strong: true; color: Theme.text; Layout.fillWidth: true }
-                            Body { text: modelData.body; Layout.fillWidth: true }
-                            Body { visible: !!modelData.fix; text: modelData.fix ? "Fix: " + modelData.fix : ""; Layout.fillWidth: true }
-                        }
-                    }
-                }
-            }
-            Card {
-                visible: p.view === "done" && p.causes.some(function (c) { return !c.check })
-                Repeater {
-                    model: p.view === "done" ? p.causes.filter(function (c) { return !c.check }) : []
-                    delegate: CheckLine { required property var modelData; done: true; text: modelData.title; Layout.fillWidth: true }
-                }
-            }
-            Body { visible: !!p.old_test; text: "This test was made before Preflight looked at other programs. Test again to see what else affects it."; size: 12; color: Theme.muted; Layout.fillWidth: true }
-            Body { visible: !!p.settings_line; text: p.settings_line || ""; Layout.fillWidth: true; Layout.topMargin: 4 }
-            // Before and after.
-            Rectangle {
-                visible: !!p.compare
+    // The result stays short: what else affected the test, one line each.
+    // Every number is in Details.
+    Card {
+        visible: p.view === "done" && (p.causes ?? []).length > 0
+        Body { text: "Also affected the test"; strong: true; size: 16; color: Theme.text }
+        Repeater {
+            model: p.view === "done" ? p.causes.filter(function (c) { return c.check }) : []
+            delegate: ColumnLayout {
+                required property var modelData
                 Layout.fillWidth: true
-                radius: 12
-                color: p.compare ? (p.compare.tone === "good" ? Theme.successBg : (p.compare.tone === "bad" ? Theme.badBg : Theme.card)) : "transparent"
-                border.color: p.compare ? Theme.alpha(Theme.tone(p.compare.tone), 0.45) : "transparent"
-                implicitHeight: cmp.implicitHeight + 24
-                ColumnLayout {
-                    id: cmp
-                    anchors.fill: parent
-                    anchors.margins: 12
-                    Body { text: p.compare ? p.compare.line : ""; strong: true; color: Theme.text; Layout.fillWidth: true }
-                    RowLayout {
-                        Body { text: ""; Layout.preferredWidth: 220 }
-                        Body { text: "Before"; color: Theme.muted; Layout.preferredWidth: 150 }
-                        Body { text: "After"; color: Theme.muted }
-                    }
-                    Repeater {
-                        model: p.compare ? p.compare.rows : []
-                        delegate: RowLayout {
-                            required property var modelData
-                            Body { text: modelData[0]; color: Theme.muted; Layout.preferredWidth: 220 }
-                            Body { text: modelData[1]; Layout.preferredWidth: 150 }
-                            Body { text: modelData[2]; strong: true; color: Theme.text }
-                        }
-                    }
-                    Body { visible: !!(p.compare && p.compare.changed.length > 0); text: p.compare ? p.compare.changed : ""; size: 12; color: Theme.muted; Layout.fillWidth: true }
-                }
-            }
-            RowLayout {
-                visible: !!p.preview
-                Layout.fillWidth: true
-                QQC2.BusyIndicator { visible: !!(p.preview && p.preview.making); running: visible; implicitWidth: 22; implicitHeight: 22 }
-                Body {
-                    text: !p.preview ? "" : (p.preview.making ? "Making your viewer preview…" : (p.preview.missing ? "The viewer preview needs ffmpeg to read your recording. Install it with your package manager (sudo pacman -S ffmpeg)." : (p.preview.error ? "Couldn't make the viewer preview: " + p.preview.error : p.preview.head + "  " + p.preview.meaning)))
-                    Layout.fillWidth: true
-                }
-                SoftButton { visible: !!(p.preview && !!p.preview.head); text: "See it"; onClicked: previewSheet.open() }
-                SoftButton { visible: !!(p.preview && !!p.preview.error); text: "Try again"; onClicked: Store.act("preview_retry") }
-            }
-            Fold {
-                title: "Details (" + ((p.details || []).length) + " measurements)"
-                Repeater {
-                    model: p.notes || []
-                    delegate: Body { required property string modelData; text: modelData; size: 12; color: Theme.muted; Layout.fillWidth: true }
-                }
-                Repeater {
-                    model: p.details || []
-                    delegate: ColumnLayout {
-                        required property var modelData
+                spacing: 2
+                Accessible.role: Accessible.StaticText
+                Accessible.name: "Check: " + modelData.title + ". " + (modelData.fix || modelData.body)
+                Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
+                RowLayout {
+                    Layout.topMargin: 6
+                    spacing: 12
+                    Rectangle { width: 8; height: 8; radius: 4; color: Theme.warn; Layout.alignment: Qt.AlignTop; Layout.topMargin: 6 }
+                    ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 1
-                        Body { text: modelData.head; strong: true; color: Theme.tone(modelData.tone); Layout.fillWidth: true }
-                        Body { text: modelData.meaning; Layout.fillWidth: true }
+                        Body { text: modelData.title; strong: true; color: Theme.text; Layout.fillWidth: true }
+                        Body { text: modelData.fix || modelData.body; size: 13; Layout.fillWidth: true }
                     }
                 }
             }
-            RecordingRow { rec: p.recording || null; label: "Test recording:" }
         }
-        Card {
-            Layout.alignment: Qt.AlignTop
-            Layout.preferredWidth: 4
-            Body { text: p.numbers ? p.numbers.title : ""; strong: true; size: 16; color: Theme.text }
-            Rectangle {
-                visible: !!(p.numbers && p.numbers.series.length > 2)
+        RowLayout {
+            visible: p.view === "done" && p.causes.some(function (c) { return !c.check })
+            Layout.fillWidth: true
+            spacing: 12
+            Rectangle { width: 8; height: 8; radius: 4; color: Theme.success }
+            Body {
+                text: p.view === "done" ? p.causes.filter(function (c) { return !c.check }).map(function (c) { return c.title }).join(" · ") : ""
+                size: 13
                 Layout.fillWidth: true
-                implicitHeight: 80
-                radius: 8
-                color: Theme.inset
-                Sparkline { anchors.fill: parent; anchors.margins: 10; values: p.numbers ? p.numbers.series : [] }
             }
-            StatGrid { items: p.numbers ? p.numbers.stats : [] }
-            Body { visible: !!(p.numbers && p.numbers.record_only); text: "A record-only test doesn't measure your upload."; size: 12; color: Theme.muted; Layout.fillWidth: true }
-            SoftButton { visible: !!(p.numbers && p.numbers.record_only); text: "Test streaming and recording together"; onClicked: Store.act("stream_record_now") }
         }
     }
+    Body { visible: p.view === "done" && !!p.old_test; text: "This test was made before Preflight looked at other programs. Test again to see what else affects it."; size: 12; color: Theme.muted; Layout.fillWidth: true }
+        Rectangle {
+            visible: !!p.compare
+            Layout.fillWidth: true
+            radius: 12
+            color: p.compare ? (p.compare.tone === "good" ? Theme.successBg : (p.compare.tone === "bad" ? Theme.badBg : Theme.card)) : "transparent"
+            border.color: p.compare ? Theme.alpha(Theme.tone(p.compare.tone), 0.45) : "transparent"
+            implicitHeight: cmp.implicitHeight + 24
+            ColumnLayout {
+                id: cmp
+                anchors.fill: parent
+                anchors.margins: 12
+                Body { text: p.compare?.line ?? ""; strong: true; color: Theme.text; Layout.fillWidth: true }
+                RowLayout {
+                    Body { text: ""; Layout.preferredWidth: 220 }
+                    Body { text: "Before"; color: Theme.muted; Layout.preferredWidth: 150 }
+                    Body { text: "After"; color: Theme.muted }
+                }
+                Repeater {
+                    model: p.compare?.rows ?? []
+                    delegate: RowLayout {
+                        required property var modelData
+                        Body { text: modelData[0]; color: Theme.muted; Layout.preferredWidth: 220 }
+                        Body { text: modelData[1]; Layout.preferredWidth: 150 }
+                        Body { text: modelData[2]; strong: true; color: Theme.text }
+                    }
+                }
+                Body { visible: (p.compare?.changed.length ?? 0) > 0; text: p.compare?.changed ?? ""; size: 12; color: Theme.muted; Layout.fillWidth: true }
+            }
+        }
+    RowLayout {
+        visible: p.view === "done" && !!p.preview?.making
+        QQC2.BusyIndicator { running: parent.visible; implicitWidth: 22; implicitHeight: 22 }
+        Body { text: "Making your viewer preview…"; color: Theme.muted }
+    }
+    Body {
+        visible: p.view === "done" && (!!p.preview?.missing || !!p.preview?.error)
+        text: p.preview?.missing ? "The viewer preview needs ffmpeg to read your recording: sudo pacman -S ffmpeg" : (p.preview?.error ? "Couldn't make the viewer preview: " + p.preview.error : "")
+        size: 12; color: Theme.muted; Layout.fillWidth: true
+    }
+    // Links: the numbers, what viewers saw, the recording.
+    Flow {
+        visible: p.view === "done"
+        Layout.fillWidth: true
+        spacing: 18
+        LinkButton { text: "Every number from this test (Details)"; size: 13; onClicked: Store.act("nav", "details") }
+        LinkButton { visible: !!p.preview?.head; text: "See what viewers saw"; size: 13; tint: Theme.textSoft; onClicked: previewSheet.open() }
+        LinkButton { visible: !!p.preview?.error; text: "Try the preview again"; size: 13; tint: Theme.textSoft; onClicked: Store.act("preview_retry") }
+        LinkButton { visible: !!p.numbers?.record_only; text: "Test streaming and recording together"; size: 13; tint: Theme.textSoft; onClicked: Store.act("stream_record_now") }
+    }
+    RecordingRow { visible: p.view === "done" && !!p.recording; rec: p.view === "done" ? (p.recording || null) : null; label: "Test recording:" }
     PreviewSheet { id: previewSheet; d: p.preview || null }
     // For copying ?bandwidthtest=true to the clipboard.
     TextEdit { id: copier; visible: false }

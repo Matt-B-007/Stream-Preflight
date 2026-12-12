@@ -57,10 +57,10 @@ Item {
         onClosed: if (dl.d.report) Store.act("report_close")
         readonly property var r: dl.d.report || null
         RowLayout {
-            visible: !!(rep.r && rep.r.context.length > 0)
+            visible: (rep.r?.context.length ?? 0) > 0
             Layout.fillWidth: true
             Body { text: "About:"; color: Theme.muted }
-            Body { text: rep.r ? rep.r.context : ""; Layout.fillWidth: true }
+            Body { text: rep.r?.context ?? ""; Layout.fillWidth: true }
         }
         Body { text: "Short summary"; strong: true; color: Theme.text }
         QQC2.TextField {
@@ -68,7 +68,7 @@ Item {
             Layout.fillWidth: true
             placeholderText: "e.g. The test never finishes"
             Accessible.name: "Short summary"
-            text: rep.r ? rep.r.summary : ""
+            text: rep.r?.summary ?? ""
             onEditingFinished: if (rep.r && text !== rep.r.summary) Store.act("report_summary", text)
         }
         Body { text: "What happened, and what did you expect?"; strong: true; color: Theme.text }
@@ -78,7 +78,7 @@ Item {
             placeholderText: "e.g. V-Sync is off in my game, but Preflight says it's on"
             Accessible.name: "What happened, and what did you expect?"
             wrapMode: TextEdit.Wrap
-            text: rep.r ? rep.r.note : ""
+            text: rep.r?.note ?? ""
             onEditingFinished: if (rep.r && text !== rep.r.note) Store.act("report_note", text)
         }
         Body { text: "Details that will be included"; strong: true; color: Theme.text }
@@ -92,7 +92,7 @@ Item {
                 readOnly: true
                 selectByMouse: true
                 wrapMode: TextEdit.Wrap
-                text: rep.r ? rep.r.text : ""
+                text: rep.r?.text ?? ""
                 font.family: Theme.mono
                 font.pixelSize: Theme.px(12)
                 color: Theme.textSoft
@@ -100,9 +100,9 @@ Item {
                 Accessible.name: "The report"
             }
         }
-        Body { visible: !!(rep.r && rep.r.error); text: rep.r && rep.r.error ? "Couldn't save the report: " + rep.r.error : ""; color: Theme.bad; Layout.fillWidth: true }
+        Body { visible: !!rep.r?.error; text: rep.r && rep.r.error ? "Couldn't save the report: " + rep.r.error : ""; color: Theme.bad; Layout.fillWidth: true }
         RowLayout {
-            visible: !!(rep.r && rep.r.saved)
+            visible: !!rep.r?.saved
             Layout.fillWidth: true
             Body { text: "Saved:"; color: Theme.success }
             QQC2.TextField { readOnly: true; selectByMouse: true; text: rep.r && rep.r.saved ? rep.r.saved : ""; font.family: Theme.mono; font.pixelSize: Theme.px(12); Layout.fillWidth: true; background: null; color: Theme.text; Accessible.name: "Saved report file" }
@@ -117,13 +117,13 @@ Item {
                 onClicked: { repText.selectAll(); repText.copy(); repText.deselect(); Store.act("report_copied") }
             }
             SoftButton { text: "Open log folder"; onClicked: Store.act("report_logs") }
-            SoftButton { visible: !!(rep.r && rep.r.saved); text: "Open report"; onClicked: Store.act("report_open") }
-            SoftButton { visible: !!(rep.r && rep.r.saved); text: "Show in folder"; onClicked: Store.act("report_show") }
+            SoftButton { visible: !!rep.r?.saved; text: "Open report"; onClicked: Store.act("report_open") }
+            SoftButton { visible: !!rep.r?.saved; text: "Show in folder"; onClicked: Store.act("report_show") }
             SoftButton { text: "Open on GitHub…"; onClicked: Store.act("report_github", true) }
             SoftButton { text: "Close"; onClicked: Store.act("report_close") }
         }
         Rectangle {
-            visible: !!(rep.r && rep.r.github_confirm)
+            visible: !!rep.r?.github_confirm
             Layout.fillWidth: true
             radius: 10
             color: Theme.inset
@@ -149,9 +149,9 @@ Item {
         title: dl.d.whats_new ? "What's new in " + dl.d.whats_new.version : ""
         visible: !!dl.d.whats_new
         onClosed: if (dl.d.whats_new) Store.act("whats_new", false)
-        Body { text: dl.d.whats_new ? dl.d.whats_new.summary : ""; Layout.fillWidth: true }
+        Body { text: dl.d.whats_new?.summary ?? ""; Layout.fillWidth: true }
         Repeater {
-            model: dl.d.whats_new ? dl.d.whats_new.items : []
+            model: dl.d.whats_new?.items ?? []
             delegate: RowLayout {
                 required property string modelData
                 Layout.fillWidth: true
@@ -195,10 +195,10 @@ Item {
 
     // --------------------------------------------------------------- Tour
     Sheet {
-        title: dl.d.tour ? dl.d.tour.title : ""
+        title: dl.d.tour?.title ?? ""
         visible: !!dl.d.tour
         onClosed: if (dl.d.tour) Store.act("tour", "close")
-        Body { text: dl.d.tour ? dl.d.tour.body : ""; Layout.fillWidth: true }
+        Body { text: dl.d.tour?.body ?? ""; Layout.fillWidth: true }
         RowLayout {
             Layout.topMargin: 6
             Body { text: dl.d.tour ? (dl.d.tour.i + 1) + " of " + dl.d.tour.n : ""; size: 12; color: Theme.muted; Layout.fillWidth: true }

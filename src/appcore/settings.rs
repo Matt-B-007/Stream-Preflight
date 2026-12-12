@@ -33,8 +33,8 @@ pub(super) const TAB_UPDATES: u8 = 2;
 pub(super) const TAB_PRIVACY: u8 = 3;
 pub(super) const TAB_OBS: u8 = 4;
 pub(super) const TAB_TRAY: u8 = 5;
-pub(super) const TAB_ADVANCED: u8 = 6;
-pub(super) const TAB_ABOUT: u8 = 7;
+// Tabs 6 (Advanced) and 7 (About) are part of About (TAB_UPDATES) now; the
+// window maps the old numbers there.
 
 impl App {
     // -----------------------------------------------------------------------

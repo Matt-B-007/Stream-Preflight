@@ -126,35 +126,6 @@ fn data_home() -> Option<std::path::PathBuf> {
     }
 }
 
-/// Writes the menu entry and icons for a program at `exe`.
-#[cfg(not(windows))]
-pub fn write_entry(exe: &std::path::Path) {
-    let Some(base) = data_home() else { return };
-    for (s, png) in ICONS {
-        let p = base.join(format!("icons/hicolor/{s}x{s}/apps/{APP_ID}.png"));
-        if let Some(d) = p.parent() {
-            let _ = std::fs::create_dir_all(d);
-        }
-        let _ = std::fs::write(&p, png);
-    }
-    let es = exe.to_string_lossy();
-    let quoted = if es.contains(' ') {
-        format!("\"{es}\"")
-    } else {
-        es.to_string()
-    };
-    let desktop = base.join(format!("applications/{APP_ID}.desktop"));
-    if let Some(d) = desktop.parent() {
-        let _ = std::fs::create_dir_all(d);
-    }
-    let _ = std::fs::write(
-        &desktop,
-        format!(
-            "[Desktop Entry]\nType=Application\nName=Stream Preflight\nComment=Check your stream and recording before you go live\nExec={quoted}\nIcon={APP_ID}\nTerminal=false\nCategories=Utility;AudioVideo;\nStartupWMClass={APP_ID}\n"
-        ),
-    );
-}
-
 /// Makes sure the menu entry and icon exist and point at this program.
 /// Returns true the first time it adds the entry.
 #[cfg(not(windows))]
