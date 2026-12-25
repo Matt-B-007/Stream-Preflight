@@ -32,7 +32,6 @@ pub fn running_tray() -> Option<u32> {
     if pid == std::process::id() {
         return None;
     }
-    #[cfg(target_os = "linux")]
     {
         let cmd = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
         let cmd = String::from_utf8_lossy(&cmd);
@@ -41,11 +40,6 @@ pub fn running_tray() -> Option<u32> {
             return None;
         }
         Some(pid)
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        let _ = pid;
-        None
     }
 }
 
@@ -72,11 +66,6 @@ fn spawn_self(args: &[&str]) -> bool {
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        c.creation_flags(0x0000_0008); // detached
-    }
     c.spawn().is_ok()
 }
 

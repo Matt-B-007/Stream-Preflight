@@ -144,14 +144,13 @@ pub(super) fn game_load(c: &Ctx, a: &mut Analysis, issues: &mut Vec<Issue>) {
         } else {
             "Nothing visible at your refresh rate".to_string()
         };
-        let vendor = c.hw.and_then(|h| h.gpus.first()).map(|g| g.vendor);
         let stand_in = GameResult {
             name: guess.clone().unwrap_or_else(|| "your game".into()),
             auto: Some("unknown".into()),
-            proton: cfg!(not(windows)),
+            proton: true,
             ..Default::default()
         };
-        let mut out = outside_cap(&stand_in, cap_to, vendor, cap_cost.clone());
+        let mut out = outside_cap(&stand_in, cap_to, cap_cost.clone());
         out.id = "cap_out".into();
         let mut opts = vec![
             opt(
@@ -217,7 +216,6 @@ pub(super) fn game_load(c: &Ctx, a: &mut Analysis, issues: &mut Vec<Issue>) {
     };
     let uncapped = g.findings.iter().any(|f| f.effect == "uncapped_fps");
     if !g.has_fps_limit {
-        let vendor = c.hw.and_then(|h| h.gpus.first()).map(|g| g.vendor);
         if g.auto.is_some() {
             // Read automatically and no FPS setting found: the game may still
             // have one. Suggest it first, with a limiter outside the game as
@@ -236,12 +234,12 @@ pub(super) fn game_load(c: &Ctx, a: &mut Analysis, issues: &mut Vec<Issue>) {
                 )
                 .with(change("FPS limit", menu, None, cap_to.to_string())),
             );
-            let mut out = outside_cap(g, cap_to, vendor, cap_cost.clone());
+            let mut out = outside_cap(g, cap_to, cap_cost.clone());
             out.id = "cap_out".into();
             opts.push(out);
         } else {
             // The game has no FPS limit of its own: point to one outside it.
-            opts.push(outside_cap(g, cap_to, vendor, cap_cost.clone()));
+            opts.push(outside_cap(g, cap_to, cap_cost.clone()));
         }
     } else if uncapped {
         opts.push(

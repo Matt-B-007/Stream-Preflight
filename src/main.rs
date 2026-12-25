@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod alsorunning;
 mod analysis;
-#[cfg(windows)]
-mod app;
-#[cfg(not(windows))]
 mod appcore;
 mod autoread;
 mod cli;
@@ -16,12 +12,9 @@ mod encoders;
 mod fleet;
 mod gamefps;
 mod games;
-#[cfg(not(windows))]
 mod gui;
 mod hardware;
 mod history;
-#[cfg(windows)]
-mod icons;
 mod install;
 mod instance;
 mod livetest;
@@ -35,8 +28,6 @@ mod palette;
 mod preview;
 mod report;
 mod streamwatch;
-#[cfg(windows)]
-mod theme;
 mod tray;
 mod traymode;
 mod twopc;
@@ -44,8 +35,6 @@ mod uninstall;
 mod update;
 mod util;
 mod waker;
-#[cfg(windows)]
-mod winsys;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -55,7 +44,7 @@ fn main() {
         std::process::exit(code);
     }
     let tray_only = std::env::args().any(|a| a == "--tray");
-    if tray_only && cfg!(target_os = "linux") {
+    if tray_only {
         // Already covered by another tray-only copy or an open window: leave
         // their logs alone and stop here (a hand-over waits in traymode::run).
         if traymode::running_tray().is_some()
@@ -85,14 +74,11 @@ fn main() {
             println!("Stream Preflight is already open; bringing it forward.");
             return;
         }
-        #[cfg(unix)]
         instance::Claim::First(l) => {
             if let Some(l) = l {
                 instance::hold(l);
             }
         }
-        #[cfg(not(unix))]
-        instance::Claim::First => {}
     }
     logger::init();
     logger::install_crash_handler();
@@ -103,25 +89,6 @@ fn main() {
         std::env::consts::OS
     );
 
-    // Windows: put Preflight in place and add the Start menu and Installed
-    // apps entries, no window. (On Linux the AUR package does this.)
-    #[cfg(windows)]
-    if std::env::args().any(|a| a == "--install") {
-        match install::install() {
-            Ok(p) => {
-                println!(
-                    "Stream Preflight {} installed: {}",
-                    util::VERSION,
-                    util::scrub(&p.to_string_lossy())
-                );
-                return;
-            }
-            Err(e) => {
-                eprintln!("Install failed: {e}");
-                std::process::exit(1);
-            }
-        }
-    }
     if std::env::args().any(|a| a == "--self-check") {
         // Headless check used for testing builds: scan without a window.
         let hw = hardware::scan();
@@ -184,44 +151,11 @@ fn main() {
         return;
     }
 
-    install::tidy_after_update();
     // Only one Preflight watches OBS: a tray-only copy steps aside for the window.
     traymode::ask_tray_to_exit();
     // Linux: app menu entry and icon (so KDE/GNOME show the icon), automatically.
     let menu_added = desktop::ensure();
-    #[cfg(windows)]
-    {
-        // Windows "Installed apps › Uninstall" starts Preflight with --uninstall.
-        let open_uninstall = std::env::args().any(|a| a == "--uninstall");
-        let options = eframe::NativeOptions {
-            viewport: eframe::egui::ViewportBuilder::default()
-                .with_title(util::APP_NAME)
-                .with_app_id("stream-preflight")
-                .with_inner_size([1280.0, 820.0])
-                .with_min_inner_size([900.0, 600.0])
-                .with_icon(std::sync::Arc::new(
-                    eframe::icon_data::from_png_bytes(include_bytes!(
-                        "../assets/icon/icon-256.png"
-                    ))
-                    .unwrap_or_default(),
-                )),
-            ..Default::default()
-        };
-        logger::start_session();
-        if let Err(e) = eframe::run_native(
-            util::APP_NAME,
-            options,
-            Box::new(move |cc| Ok(Box::new(app::App::new(cc, menu_added, open_uninstall)))),
-        ) {
-            log::error!("Window could not start: {e}");
-            eprintln!("Stream Preflight could not open its window: {e}");
-            logger::end_session();
-            log::logger().flush();
-            std::process::exit(1);
-        }
-    }
     // Linux: the Kirigami window (QML on Qt 6), with the logic in appcore.
-    #[cfg(not(windows))]
     {
         logger::start_session();
         if let Err(e) = gui::run(menu_added) {

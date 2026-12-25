@@ -92,34 +92,6 @@ pub fn run_with(
     log::info!("Removing Preflight's own files (program too: {remove_program})");
     // "Start at login" (the Linux entry is also in desktop::files()).
     let _ = crate::desktop::set_autostart(false, false);
-    #[cfg(windows)]
-    {
-        crate::install::windows_unregister();
-        // The install folder, when the program lives there and is being removed.
-        let install_dir = exe
-            .as_ref()
-            .and_then(|e| e.parent().map(|p| p.to_path_buf()))
-            .filter(|d| d.ends_with("Stream Preflight"));
-        // Windows keeps the running program and its open log file locked, so
-        // a small hidden command finishes the job two seconds after we close.
-        use std::os::windows::process::CommandExt;
-        let mut cmd = String::from("timeout /t 2 /nobreak >nul");
-        for f in &folders {
-            cmd.push_str(&format!(" & rmdir /s /q \"{}\"", f.display()));
-        }
-        if let Some(e) = &exe {
-            cmd.push_str(&format!(" & del /f /q \"{}\"", e.display()));
-        }
-        if let Some(d) = &install_dir {
-            cmd.push_str(&format!(" & rmdir /q \"{}\"", d.display()));
-        }
-        std::process::Command::new("cmd")
-            .args(["/c", &cmd])
-            .creation_flags(0x0800_0000 | 0x0000_0008) // no window, detached
-            .spawn()
-            .map_err(|e| format!("couldn't start the clean-up: {e}"))?;
-    }
-    #[cfg(not(windows))]
     {
         for f in menu_files() {
             let _ = std::fs::remove_file(f);

@@ -321,31 +321,6 @@ pub(super) fn bottles_prefix(exe_path: &Path) -> Option<PathBuf> {
     p.join("drive_c").is_dir().then_some(p)
 }
 
-#[cfg(windows)]
-pub(super) fn epic_title(install: &Path) -> Option<String> {
-    let dir = PathBuf::from(r"C:\ProgramData\Epic\EpicGamesLauncher\Data\Manifests");
-    let inst = norm(&install.to_string_lossy());
-    for e in std::fs::read_dir(dir).ok()?.flatten() {
-        let Ok(t) = std::fs::read_to_string(e.path()) else {
-            continue;
-        };
-        let Ok(v) = serde_json::from_str::<serde_json::Value>(&t) else {
-            continue;
-        };
-        if v.get("InstallLocation")
-            .and_then(|x| x.as_str())
-            .map(|p| norm(p) == inst)
-            .unwrap_or(false)
-        {
-            return v
-                .get("DisplayName")
-                .and_then(|x| x.as_str())
-                .map(|s| s.to_string());
-        }
-    }
-    None
-}
-
 pub(super) fn cache_path() -> PathBuf {
     crate::util::dirs().data.join("known_games.json")
 }
@@ -414,20 +389,6 @@ pub(super) fn locate_running(
     } else if let Some(b) = bottles_prefix(&path) {
         loc.prefix = Some(b);
         loc.launcher = "Bottles".into();
-    }
-    #[cfg(windows)]
-    if loc.name.is_empty() {
-        if let Some(t) = loc.install.as_deref().and_then(epic_title) {
-            loc.name = t;
-            loc.launcher = "Epic".into();
-        } else if path.to_string_lossy().to_lowercase().contains("xboxgames")
-            || path
-                .to_string_lossy()
-                .to_lowercase()
-                .contains("windowsapps")
-        {
-            loc.launcher = "Game Pass".into();
-        }
     }
     if loc.name.is_empty() {
         loc.name = loc

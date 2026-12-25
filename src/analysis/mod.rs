@@ -362,13 +362,7 @@ fn opt(
 
 /// An FPS limit outside the game, for games without one in their menus.
 /// Nothing is changed by Preflight: these are steps for the player.
-fn outside_cap(
-    g: &GameResult,
-    cap: u32,
-    vendor: Option<crate::hardware::Vendor>,
-    cost: String,
-) -> Opt {
-    use crate::hardware::Vendor;
+fn outside_cap(g: &GameResult, cap: u32, cost: String) -> Opt {
     let dxvk = matches!(g.api.as_deref(), Some("dx9" | "dx10" | "dx11"));
     // A game read automatically may still have its own limit: say "if".
     let no_limit = if g.auto.is_some() {
@@ -376,59 +370,59 @@ fn outside_cap(
     } else {
         format!("{} has no FPS limit of its own", g.name)
     };
-    if cfg!(not(windows)) {
-        // Where launch options or environment variables go, per launcher.
-        let (menu, env_style) = match g.launcher.as_str() {
-            "Heroic" => (
-                format!(
-                    "Heroic › {} › Settings › Advanced › Environment Variables",
-                    g.name
-                ),
-                true,
+    // Where launch options or environment variables go, per launcher.
+    let (menu, env_style) = match g.launcher.as_str() {
+        "Heroic" => (
+            format!(
+                "Heroic › {} › Settings › Advanced › Environment Variables",
+                g.name
             ),
-            "Lutris" => (
-                format!(
-                    "Lutris › right-click {} › Configure › System options › Environment variables",
-                    g.name
-                ),
-                true,
+            true,
+        ),
+        "Lutris" => (
+            format!(
+                "Lutris › right-click {} › Configure › System options › Environment variables",
+                g.name
             ),
-            "Bottles" => (
-                "Bottles › your bottle › Settings › Environment Variables".to_string(),
-                true,
+            true,
+        ),
+        "Bottles" => (
+            "Bottles › your bottle › Settings › Environment Variables".to_string(),
+            true,
+        ),
+        _ => (
+            format!(
+                "Steam › Library › right-click {} › Properties › General › Launch Options",
+                g.name
             ),
-            _ => (
-                format!(
-                    "Steam › Library › right-click {} › Properties › General › Launch Options",
-                    g.name
-                ),
-                false,
-            ),
-        };
-        if g.proton && dxvk {
-            let line = if env_style {
-                format!("DXVK_FRAME_RATE = {cap}")
-            } else {
-                format!("DXVK_FRAME_RATE={cap} %command%")
-            };
-            return opt("cap", format!("Cap FPS at {cap} with {}", if env_style { "an environment variable" } else { "a Steam launch option" }), menu.clone(), format!("{no_limit}. This one is built into Proton/DXVK, so nothing is added to the game"), cost)
-                .with(change(if env_style { "Environment variable" } else { "Launch Options" }, menu, Some("—".into()), line));
-        }
+            false,
+        ),
+    };
+    if g.proton && dxvk {
         let line = if env_style {
-            format!("MANGOHUD = 1 and MANGOHUD_CONFIG = fps_limit={cap}")
+            format!("DXVK_FRAME_RATE = {cap}")
         } else {
-            format!("MANGOHUD_CONFIG=fps_limit={cap} mangohud %command%")
+            format!("DXVK_FRAME_RATE={cap} %command%")
         };
         return opt(
             "cap",
-            format!("Cap FPS at {cap} with MangoHud"),
+            format!(
+                "Cap FPS at {cap} with {}",
+                if env_style {
+                    "an environment variable"
+                } else {
+                    "a Steam launch option"
+                }
+            ),
             menu.clone(),
-            no_limit,
-            format!("{cost}. Needs MangoHud installed; skip it in games with anti-cheat"),
+            format!(
+                "{no_limit}. This one is built into Proton/DXVK, so nothing is added to the game"
+            ),
+            cost,
         )
         .with(change(
             if env_style {
-                "Environment variables"
+                "Environment variable"
             } else {
                 "Launch Options"
             },
@@ -437,41 +431,28 @@ fn outside_cap(
             line,
         ));
     }
-    let (menu, setting) = match vendor {
-        Some(Vendor::Nvidia) => (
-            format!(
-                "NVIDIA app › Graphics › Program Settings › {} › Max Frame Rate",
-                g.name
-            ),
-            "Max Frame Rate",
-        ),
-        Some(Vendor::Amd) => (
-            format!(
-                "AMD Software › Gaming › {} › Frame Rate Target Control",
-                g.name
-            ),
-            "Frame Rate Target Control",
-        ),
-        Some(Vendor::Intel) => (
-            format!(
-                "Intel Graphics Software › Gaming › {} › Frame Rate Limiter",
-                g.name
-            ),
-            "Frame Rate Limiter",
-        ),
-        _ => (
-            "Your graphics driver's control panel › frame rate limit for this game".to_string(),
-            "Frame rate limit",
-        ),
+    let line = if env_style {
+        format!("MANGOHUD = 1 and MANGOHUD_CONFIG = fps_limit={cap}")
+    } else {
+        format!("MANGOHUD_CONFIG=fps_limit={cap} mangohud %command%")
     };
     opt(
         "cap",
-        format!("Cap FPS at {cap} in your graphics driver"),
+        format!("Cap FPS at {cap} with MangoHud"),
         menu.clone(),
         no_limit,
-        cost,
+        format!("{cost}. Needs MangoHud installed; skip it in games with anti-cheat"),
     )
-    .with(change(setting, menu, Some("Off".into()), cap.to_string()))
+    .with(change(
+        if env_style {
+            "Environment variables"
+        } else {
+            "Launch Options"
+        },
+        menu,
+        Some("—".into()),
+        line,
+    ))
 }
 
 /// The FPS cap to suggest: one the game will actually hit, so the GPU gets

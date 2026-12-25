@@ -417,7 +417,6 @@ pub fn installed_plugins() -> Vec<String> {
         ("downstream-keyer", "Downstream Keyer"),
     ];
     let mut dirs: Vec<std::path::PathBuf> = Vec::new();
-    #[cfg(not(windows))]
     {
         if let Some(h) = crate::util::home_dir() {
             dirs.push(h.join(".config/obs-studio/plugins"));
@@ -430,18 +429,6 @@ pub fn installed_plugins() -> Vec<String> {
             "/usr/local/lib/obs-plugins",
         ] {
             dirs.push(d.into());
-        }
-    }
-    #[cfg(windows)]
-    {
-        if let Ok(p) = std::env::var("ProgramData") {
-            dirs.push(std::path::PathBuf::from(p).join("obs-studio/plugins"));
-        }
-        if let Ok(p) = std::env::var("ProgramFiles") {
-            dirs.push(std::path::PathBuf::from(p).join("obs-studio/obs-plugins/64bit"));
-        }
-        if let Ok(p) = std::env::var("APPDATA") {
-            dirs.push(std::path::PathBuf::from(p).join("obs-studio/plugins"));
         }
     }
     let mut out: Vec<String> = Vec::new();
@@ -688,7 +675,7 @@ fn codec_of(raw: &str) -> &'static str {
 fn source_label(kind: &str) -> &'static str {
     let k = kind.to_lowercase();
     if k.contains("game_capture") || k.contains("vkcapture") || k.contains("gamecapture") {
-        // Windows Game Capture, and obs-vkcapture (Linux Vulkan/OpenGL game capture).
+        // Game capture sources, and obs-vkcapture (Vulkan/OpenGL game capture).
         "Game capture"
     } else if k.contains("pipewire-window")
         || k.contains("window_capture")
@@ -1004,11 +991,6 @@ pub fn snapshot_live(c: &mut Client) -> ObsSnapshot {
 
 pub fn obs_config_dirs() -> Vec<PathBuf> {
     let mut v = Vec::new();
-    #[cfg(windows)]
-    if let Ok(a) = std::env::var("APPDATA") {
-        v.push(PathBuf::from(a).join("obs-studio"));
-    }
-    #[cfg(not(windows))]
     if let Some(h) = crate::util::home_dir() {
         v.push(h.join(".config/obs-studio"));
         v.push(h.join(".var/app/com.obsproject.Studio/config/obs-studio"));

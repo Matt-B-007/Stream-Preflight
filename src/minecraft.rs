@@ -92,16 +92,6 @@ pub fn all_instances() -> Vec<Instance> {
             });
         }
     };
-    // Official launcher.
-    #[cfg(windows)]
-    if let Ok(a) = std::env::var("APPDATA") {
-        add(
-            PathBuf::from(a).join(".minecraft"),
-            String::new(),
-            "Minecraft Launcher",
-        );
-    }
-    #[cfg(not(windows))]
     {
         add(home.join(".minecraft"), String::new(), "Minecraft Launcher");
         add(
@@ -160,22 +150,6 @@ pub fn all_instances() -> Vec<Instance> {
             "GDLauncher",
         ),
     ];
-    #[cfg(windows)]
-    if let Ok(a) = std::env::var("APPDATA") {
-        let a = PathBuf::from(a);
-        roots.push((
-            a.join("PrismLauncher/instances"),
-            &[".minecraft", "minecraft"],
-            "Prism Launcher",
-        ));
-        roots.push((a.join("ModrinthApp/profiles"), &[""], "Modrinth"));
-        roots.push((a.join("com.modrinth.theseus/profiles"), &[""], "Modrinth"));
-        roots.push((
-            a.join("gdlauncher_carbon/data/instances"),
-            &["instance"],
-            "GDLauncher",
-        ));
-    }
     for (root, subs, launcher) in roots {
         let Ok(rd) = std::fs::read_dir(&root) else {
             continue;
@@ -196,37 +170,7 @@ pub fn all_instances() -> Vec<Instance> {
             }
         }
     }
-    // Bedrock (Windows).
-    #[cfg(windows)]
-    for d in bedrock_dirs() {
-        if d.join("options.txt").is_file() {
-            out.push(Instance {
-                dir: d,
-                pack: String::new(),
-                launcher: "Bedrock".into(),
-                bedrock: true,
-            });
-        }
-    }
     out
-}
-
-#[cfg(windows)]
-fn bedrock_dirs() -> Vec<PathBuf> {
-    let mut v = Vec::new();
-    if let Ok(l) = std::env::var("LOCALAPPDATA") {
-        v.push(PathBuf::from(l).join(
-            "Packages/Microsoft.MinecraftUWP_8wekyb3d8bbwe/LocalState/games/com.mojang/minecraftpe",
-        ));
-    }
-    if let Ok(a) = std::env::var("APPDATA") {
-        if let Ok(rd) = std::fs::read_dir(PathBuf::from(a).join("Minecraft Bedrock/Users")) {
-            for e in rd.flatten() {
-                v.push(e.path().join("games/com.mojang/minecraftpe"));
-            }
-        }
-    }
-    v
 }
 
 /// A modpack's own name from its launcher's files.

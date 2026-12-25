@@ -21,15 +21,11 @@ pub fn take_show_request() -> bool {
 pub enum Claim {
     /// This is the only window: keep the listener for `serve` (None if the
     /// socket couldn't be made; the window still opens).
-    #[cfg(unix)]
     First(Option<std::os::unix::net::UnixListener>),
-    #[cfg(not(unix))]
-    First,
     /// Another window is running and was asked to come forward.
     Existing,
 }
 
-#[cfg(unix)]
 fn socket_path() -> std::path::PathBuf {
     match std::env::var_os("XDG_RUNTIME_DIR") {
         Some(d) if !d.is_empty() => std::path::PathBuf::from(d).join("stream-preflight.sock"),
@@ -38,16 +34,10 @@ fn socket_path() -> std::path::PathBuf {
 }
 
 /// True when a Preflight window is running (it isn't asked to do anything).
-#[cfg(unix)]
 pub fn window_running() -> bool {
     std::os::unix::net::UnixStream::connect(socket_path()).is_ok()
 }
-#[cfg(not(unix))]
-pub fn window_running() -> bool {
-    false
-}
 
-#[cfg(unix)]
 pub fn claim() -> Claim {
     use std::io::Write;
     use std::os::unix::net::{UnixListener, UnixStream};
@@ -84,17 +74,10 @@ pub fn claim() -> Claim {
     }
 }
 
-#[cfg(not(unix))]
-pub fn claim() -> Claim {
-    Claim::First
-}
-
-#[cfg(unix)]
 static LISTENER: std::sync::Mutex<Option<std::os::unix::net::UnixListener>> =
     std::sync::Mutex::new(None);
 
 /// Keeps the listener until the window starts.
-#[cfg(unix)]
 pub fn hold(l: std::os::unix::net::UnixListener) {
     if let Ok(mut g) = LISTENER.lock() {
         *g = Some(l);
@@ -103,7 +86,6 @@ pub fn hold(l: std::os::unix::net::UnixListener) {
 
 /// Starts answering "come forward" requests (called once the window exists).
 pub fn serve(ctx: crate::waker::Waker) {
-    #[cfg(unix)]
     {
         use std::io::{BufRead, BufReader};
         let Some(l) = LISTENER.lock().ok().and_then(|mut g| g.take()) else {
@@ -123,11 +105,9 @@ pub fn serve(ctx: crate::waker::Waker) {
                 }
             });
     }
-    #[cfg(not(unix))]
-    let _ = ctx;
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     #[test]
     fn second_launch_reaches_the_first() {

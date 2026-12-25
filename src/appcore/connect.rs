@@ -21,7 +21,6 @@ pub(crate) enum ConnState {
 /// Is a program called "obs" running? (Tells "OBS isn't open" apart from
 /// "its WebSocket server is off", which look the same from outside.)
 fn obs_process_running() -> bool {
-    #[cfg(target_os = "linux")]
     {
         std::fs::read_dir("/proc")
             .map(|rd| {
@@ -32,10 +31,6 @@ fn obs_process_running() -> bool {
                 })
             })
             .unwrap_or(false)
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        false
     }
 }
 

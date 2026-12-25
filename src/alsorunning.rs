@@ -158,7 +158,6 @@ fn parse_net_dev(text: &str) -> (u64, u64) {
 /// Programs playing sound right now, by program name only. Uses PipeWire's
 /// PulseAudio interface; empty when it isn't available.
 pub fn playing_audio() -> Vec<String> {
-    #[cfg(target_os = "linux")]
     {
         let out = std::process::Command::new("pactl")
             .args(["-f", "json", "list", "sink-inputs"])
@@ -169,10 +168,6 @@ pub fn playing_audio() -> Vec<String> {
             Ok(o) if o.status.success() => parse_sink_inputs(&String::from_utf8_lossy(&o.stdout)),
             _ => Vec::new(),
         }
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        Vec::new()
     }
 }
 

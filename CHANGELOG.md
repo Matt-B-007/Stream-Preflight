@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.1.0-beta.18
+
+Stream Preflight is now made for **CachyOS only**. This is a removal and nothing else: the app, its checks and its words are the same as in beta.17.
+
+- **Removed: the Windows version.** The old Windows window (egui) and every piece of Windows-only code are gone: the self-updater, the installer and Start menu entry, the Windows tray, PresentMon frame-rate reading, Windows GPU and display readings, the Windows password encryption, the icon font and the `.ico` icon. The Windows dependencies (eframe, windows, winreg) are gone from `Cargo.toml`, along with `flate2`.
+- **Advice is CachyOS advice only.** Fixes that had a Windows version (driver control-panel frame caps, Display Capture, Windows encoders) now only show the Linux steps they already showed on CachyOS.
+- **Docs** say CachyOS throughout, and explain how to install with `makepkg` from the repository until the AUR package is published.
+- Proton and Wine games are unchanged: Preflight still reads their Windows-style paths and `.exe` names inside the Proton prefix.
+
 ## v0.1.0-beta.17
 
 A simpler layout, from the mockup approved for 1.0: fewer pages, one main button on each, and less to read. The checks, the tests and the advice are the same as in beta.16; only where things are and how you move between them has changed. Preflight is still read-only.

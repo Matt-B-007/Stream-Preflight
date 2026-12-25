@@ -6,7 +6,6 @@
 
 pub const APP_ID: &str = "stream-preflight";
 
-#[cfg(not(windows))]
 const ICONS: [(u32, &[u8]); 8] = [
     (16, include_bytes!("../assets/icon/icon-16.png")),
     (24, include_bytes!("../assets/icon/icon-24.png")),
@@ -19,7 +18,6 @@ const ICONS: [(u32, &[u8]); 8] = [
 ];
 
 /// The files this module writes (for removal and for Help's folder list).
-#[cfg(not(windows))]
 pub fn files() -> Vec<std::path::PathBuf> {
     let Some(base) = data_home() else {
         return Vec::new();
@@ -35,7 +33,6 @@ pub fn files() -> Vec<std::path::PathBuf> {
 }
 
 /// ~/.config/autostart/stream-preflight.desktop: "Start at login".
-#[cfg(not(windows))]
 pub fn autostart_file() -> Option<std::path::PathBuf> {
     let cfg = match std::env::var("XDG_CONFIG_HOME") {
         Ok(d) if !d.is_empty() => std::path::PathBuf::from(d),
@@ -53,7 +50,6 @@ fn login_exe() -> Option<std::path::PathBuf> {
 
 /// Turns "Start at login" on or off. Writes or removes Preflight's own
 /// autostart entry only. `tray` starts it in the tray, with no window.
-#[cfg(not(windows))]
 pub fn set_autostart(on: bool, tray: bool) -> Result<(), String> {
     let f = autostart_file().ok_or("No home folder")?;
     if !on {
@@ -78,47 +74,6 @@ pub fn set_autostart(on: bool, tray: bool) -> Result<(), String> {
     .map_err(|e| e.to_string())
 }
 
-/// Windows: the per-user Run entry (HKCU), Preflight's own value only.
-#[cfg(windows)]
-pub fn set_autostart(on: bool, tray: bool) -> Result<(), String> {
-    use std::os::windows::process::CommandExt;
-    let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
-    let mut c = std::process::Command::new("reg");
-    if on {
-        let exe = login_exe().ok_or("Couldn't find the program")?;
-        let val = format!("\"{}\"{}", exe.display(), if tray { " --tray" } else { "" });
-        c.args([
-            "add",
-            key,
-            "/v",
-            "StreamPreflight",
-            "/t",
-            "REG_SZ",
-            "/d",
-            &val,
-            "/f",
-        ]);
-    } else {
-        c.args(["delete", key, "/v", "StreamPreflight", "/f"]);
-    }
-    let ok = c
-        .creation_flags(0x0800_0000)
-        .status()
-        .map(|s| s.success())
-        .unwrap_or(false);
-    if ok || !on {
-        Ok(())
-    } else {
-        Err("Windows didn't accept the startup entry".into())
-    }
-}
-
-#[cfg(windows)]
-pub fn files() -> Vec<std::path::PathBuf> {
-    Vec::new()
-}
-
-#[cfg(not(windows))]
 fn data_home() -> Option<std::path::PathBuf> {
     match std::env::var("XDG_DATA_HOME") {
         Ok(d) if !d.is_empty() => Some(std::path::PathBuf::from(d)),
@@ -128,7 +83,6 @@ fn data_home() -> Option<std::path::PathBuf> {
 
 /// Makes sure the menu entry and icon exist and point at this program.
 /// Returns true the first time it adds the entry.
-#[cfg(not(windows))]
 pub fn ensure() -> bool {
     if std::env::var("FLATPAK_ID").is_ok() {
         return false;
@@ -198,9 +152,4 @@ pub fn ensure() -> bool {
         }
     }
     first && desktop.exists()
-}
-
-#[cfg(windows)]
-pub fn ensure() -> bool {
-    false
 }

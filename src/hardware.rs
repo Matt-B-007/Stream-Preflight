@@ -94,7 +94,7 @@ pub fn scan() -> HardwareInfo {
         .or_else(|_| System::name())
         .unwrap_or_else(|_| "Unknown OS".into());
     let kernel = System::kernel_version().unwrap_or_default();
-    let os_family = if cfg!(windows) { "Windows" } else { "Linux" };
+    let os_family = "Linux";
     let session = session_type();
 
     let mut notes = Vec::new();
@@ -102,12 +102,10 @@ pub fn scan() -> HardwareInfo {
     gpus.dedup_by(|a, b| a.name == b.name);
     let mut encoders = Vec::new();
     for g in &gpus {
-        let e = match (g.vendor, cfg!(windows)) {
-            (Vendor::Nvidia, _) => "NVIDIA NVENC",
-            (Vendor::Amd, true) => "AMD AMF",
-            (Vendor::Amd, false) => "VA-API (AMD)",
-            (Vendor::Intel, true) => "Intel Quick Sync",
-            (Vendor::Intel, false) => "VA-API (Intel)",
+        let e = match g.vendor {
+            Vendor::Nvidia => "NVIDIA NVENC",
+            Vendor::Amd => "VA-API (AMD)",
+            Vendor::Intel => "VA-API (Intel)",
             _ => continue,
         };
         if !encoders.iter().any(|x: &String| x == e) {
@@ -143,9 +141,6 @@ pub fn scan() -> HardwareInfo {
 }
 
 fn session_type() -> String {
-    if cfg!(windows) {
-        return "Windows desktop".into();
-    }
     let t = std::env::var("XDG_SESSION_TYPE").unwrap_or_default();
     let d = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
     match (t.is_empty(), d.is_empty()) {
@@ -189,20 +184,6 @@ fn detect_gpus(notes: &mut Vec<String>) -> Vec<Gpu> {
     out
 }
 
-#[cfg(windows)]
-fn platform_gpus(_notes: &mut Vec<String>) -> Vec<Gpu> {
-    crate::winsys::dxgi_adapters()
-        .into_iter()
-        .map(|(name, vendor_id, vram)| Gpu {
-            name,
-            vendor: Vendor::from_id(vendor_id),
-            vram_mb: Some(vram / 1_048_576),
-            driver: None,
-        })
-        .collect()
-}
-
-#[cfg(not(windows))]
 fn platform_gpus(notes: &mut Vec<String>) -> Vec<Gpu> {
     let mut out = Vec::new();
     let Ok(rd) = std::fs::read_dir("/sys/class/drm") else {
@@ -251,7 +232,6 @@ fn platform_gpus(notes: &mut Vec<String>) -> Vec<Gpu> {
     out
 }
 
-#[cfg(not(windows))]
 fn lspci_name(vid: u32, did: u32) -> Option<String> {
     let o = std::process::Command::new("lspci")
         .args(["-mm", "-d", &format!("{vid:04x}:{did:04x}")])
@@ -310,14 +290,8 @@ pub struct Monitor {
     sys: Option<System>,
     comps: Option<Components>,
     nvml: Option<nvml_wrapper::Nvml>,
-    #[cfg(not(windows))]
     amd_busy: Option<std::path::PathBuf>,
-    #[cfg(not(windows))]
     amd_temp: Option<std::path::PathBuf>,
-    #[cfg(windows)]
-    pdh: Option<crate::winsys::GpuCounter>,
-    #[cfg(windows)]
-    pdh_enc: Option<crate::winsys::GpuCounter>,
     pub gpu_source: String,
 }
 
@@ -333,15 +307,6 @@ impl Monitor {
         if nvml.is_some() {
             gpu_source = "NVIDIA NVML".into();
         }
-        #[cfg(windows)]
-        let pdh = {
-            let c = crate::winsys::GpuCounter::new();
-            if c.is_some() && gpu_source.is_empty() {
-                gpu_source = "Windows performance counters".into();
-            }
-            c
-        };
-        #[cfg(not(windows))]
         let (amd_busy, amd_temp) = {
             let mut busy = None;
             let mut temp = None;
@@ -374,21 +339,14 @@ impl Monitor {
             sys,
             comps,
             nvml,
-            #[cfg(not(windows))]
             amd_busy,
-            #[cfg(not(windows))]
             amd_temp,
-            #[cfg(windows)]
-            pdh,
-            #[cfg(windows)]
-            pdh_enc: crate::winsys::GpuCounter::encoder(),
             gpu_source,
         }
     }
 
     /// The program using the most graphics memory that isn't a desktop app:
-    /// almost always the game. NVIDIA only (memory use isn't reported per
-    /// program on Windows, so this returns None there).
+    /// almost always the game. NVIDIA only.
     pub fn top_gpu_process(&self, sys: &mut Option<System>) -> Option<String> {
         let n = self.nvml.as_ref()?;
         let d = n.device_by_index(0).ok()?;
@@ -479,19 +437,6 @@ impl Monitor {
                 }
             }
         }
-        #[cfg(windows)]
-        if s.gpu.is_none() {
-            if let Some(p) = self.pdh.as_mut() {
-                s.gpu = p.sample();
-            }
-        }
-        #[cfg(windows)]
-        if s.enc.is_none() {
-            if let Some(p) = self.pdh_enc.as_mut() {
-                s.enc = p.sample();
-            }
-        }
-        #[cfg(not(windows))]
         if s.gpu.is_none() {
             if let Some(p) = &self.amd_busy {
                 s.gpu = std::fs::read_to_string(p)
@@ -540,9 +485,6 @@ const KNOWN_HOGS: &[(&str, &str)] = &[
     ("nvcontainer", "NVIDIA overlay / instant replay"),
     ("gamebar", "Xbox Game Bar (recorder)"),
     ("gamebarftserver", "Xbox Game Bar (recorder)"),
-    ("tiwork", "Windows Update worker"),
-    ("tiworker", "Windows Update worker"),
-    ("msmpeng", "Windows Defender scan"),
     ("packagekitd", "Linux software updates"),
     ("dnf", "Linux software updates"),
     ("pacman", "Linux software updates"),
@@ -699,13 +641,7 @@ pub fn game_processes(sys: &mut Option<System>) -> Vec<GameProc> {
             || ps.contains("/heroic/")
             || ps.contains("/lutris/")
             || ps.contains("/bottles/")
-            || ps.contains("/games/")
-            || (cfg!(windows)
-                && (ps.contains("/epic games/")
-                    || ps.contains("/xboxgames/")
-                    || ps.contains("/ea games/")
-                    || ps.contains("/ubisoft game launcher/games/")
-                    || ps.contains("/gog galaxy/games/")));
+            || ps.contains("/games/");
         let skip_dirs = [
             "/steamapps/common/proton",
             "/steamapps/common/steamlinuxruntime",
@@ -938,7 +874,6 @@ fn existing_ancestor(p: &std::path::Path) -> Option<std::path::PathBuf> {
 
 /// Whether a folder is on a spinning hard drive. Linux only; None if unknown.
 pub fn drive_is_hdd(p: &std::path::Path) -> Option<bool> {
-    #[cfg(not(windows))]
     {
         use std::os::unix::fs::MetadataExt;
         let dev = std::fs::metadata(existing_ancestor(p)?).ok()?.dev();
@@ -955,16 +890,10 @@ pub fn drive_is_hdd(p: &std::path::Path) -> Option<bool> {
         }
         None
     }
-    #[cfg(windows)]
-    {
-        let _ = p;
-        None
-    }
 }
 
 /// Whether two paths are on the same drive.
 pub fn same_drive(a: &std::path::Path, b: &std::path::Path) -> bool {
-    #[cfg(not(windows))]
     {
         use std::os::unix::fs::MetadataExt;
         match (
@@ -974,17 +903,6 @@ pub fn same_drive(a: &std::path::Path, b: &std::path::Path) -> bool {
             (Some(x), Some(y)) => x.dev() == y.dev(),
             _ => false,
         }
-    }
-    #[cfg(windows)]
-    {
-        let d = |p: &std::path::Path| {
-            p.to_string_lossy()
-                .chars()
-                .take(2)
-                .collect::<String>()
-                .to_uppercase()
-        };
-        d(a) == d(b)
     }
 }
 

@@ -79,11 +79,7 @@ pub fn meaning(db: f32) -> (&'static str, &'static str) {
 }
 
 pub fn ffmpeg_path() -> Option<PathBuf> {
-    let exe = if cfg!(windows) {
-        "ffmpeg.exe"
-    } else {
-        "ffmpeg"
-    };
+    let exe = "ffmpeg";
     if let Some(paths) = std::env::var_os("PATH") {
         for d in std::env::split_paths(&paths) {
             let p = d.join(exe);
@@ -93,17 +89,6 @@ pub fn ffmpeg_path() -> Option<PathBuf> {
         }
     }
     let mut extra: Vec<PathBuf> = Vec::new();
-    #[cfg(windows)]
-    {
-        if let Ok(l) = std::env::var("LOCALAPPDATA") {
-            extra.push(PathBuf::from(l).join("Microsoft/WinGet/Links/ffmpeg.exe"));
-        }
-        if let Ok(pf) = std::env::var("ProgramFiles") {
-            extra.push(PathBuf::from(pf).join("ffmpeg/bin/ffmpeg.exe"));
-        }
-        extra.push(PathBuf::from("C:/ffmpeg/bin/ffmpeg.exe"));
-    }
-    #[cfg(not(windows))]
     {
         extra.push(PathBuf::from("/usr/bin/ffmpeg"));
         extra.push(PathBuf::from("/usr/local/bin/ffmpeg"));
@@ -112,11 +97,6 @@ pub fn ffmpeg_path() -> Option<PathBuf> {
 }
 
 fn hidden(cmd: &mut Command) -> &mut Command {
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000); // no console window
-    }
     cmd
 }
 
@@ -459,9 +439,6 @@ pub fn psnr(a: &[u8], b: &[u8], w: usize, h: usize) -> f32 {
 
 /// Opens the recording in the system's video player.
 pub fn open_in_player(path: &str) {
-    #[cfg(windows)]
-    let _ = hidden(Command::new("cmd").args(["/C", "start", "", path])).spawn();
-    #[cfg(not(windows))]
     crate::util::run_and_forget(Command::new("xdg-open").arg(path));
 }
 

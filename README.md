@@ -4,7 +4,7 @@ Check your game, OBS and stream before you go live.
 
 Stream Preflight watches a short test while you play, then tells you the one thing to change next: in your game, in OBS, or on your PC. It reads settings and measures; it never changes anything for you.
 
-Linux (Windows builds are paused for now). Free, no account, no ads, no analytics.
+Made for **CachyOS** (KDE Plasma recommended). Free, no account, no ads, no analytics.
 
 | Dark | Light |
 |---|---|
@@ -16,7 +16,7 @@ Linux (Windows builds are paused for now). Free, no account, no ads, no analytic
 
 Dark or light follows your desktop; change it in **Settings › General**.
 
-## Install (Linux)
+## Install (CachyOS)
 
 Stream Preflight comes from the AUR, so your AUR helper installs it and keeps it up to date:
 
@@ -34,7 +34,15 @@ stream-preflight --uninstall
 paru -S stream-preflight-bin
 ```
 
-Windows builds are paused for now; the Windows code stays in the project.
+**Not on the AUR yet?** Until the package is published, install it from this repository instead (it does the same signature check):
+
+```sh
+git clone https://github.com/Matt-B-007/Stream-Preflight.git
+cd Stream-Preflight/packaging/aur/stream-preflight-bin
+makepkg -si
+```
+
+Stream Preflight is built and tested only on CachyOS. Other Arch-based systems may work but aren't supported, and there's no Windows or macOS version.
 
 ## Updates
 
@@ -71,7 +79,7 @@ In OBS: **Tools › WebSocket Server Settings › Enable WebSocket server**. Cop
 - **Games**: profiles for popular games, plus an automatic reader for Unity, Unreal, Source and Godot games from Steam, Heroic, Lutris, Bottles, Epic and Game Pass, and Minecraft from any launcher.
 - **Several platforms**: Twitch, YouTube and Kick, through OBS plugins or a restream service.
 - **Two PCs**: connect to OBS on your streaming PC, with capture card checks (frame rate, resolution, colour range, MJPEG, HDR, refresh rate judder). **Paired mode** links Preflight on both PCs with a 6-digit code over your home network.
-- **System tray**: the icon shows OBS not connected, ready, things to fix, testing or live, with notifications when a test finishes or a stream ends. **Start at login** (off by default) and **start in the tray**. On KDE and GNOME Wayland, where a window can't hide itself, a small tray-only Preflight keeps watching OBS and opens the window when you click the icon.
+- **System tray**: the icon shows OBS not connected, ready, things to fix, testing or live, with notifications when a test finishes or a stream ends. **Start at login** (off by default) and **start in the tray**. On Wayland, where a window can't always hide itself, a small tray-only Preflight keeps watching OBS and opens the window when you click the icon.
 - **Light while you game**: no redrawing while minimized or in the tray, and at most once a second while the game is in front. Help shows Preflight's own processor and memory use.
 - **A native KDE window**: built with Kirigami on Qt 6, so it follows your desktop's scaling, fonts and accessibility settings.
 - **Updates**: from the AUR, built from signed GitHub Releases. Preflight tells you when a new version is out.
@@ -93,22 +101,22 @@ Help, What's new, the tour and Report a problem are in the **?** menu, top right
 
 ## Where Preflight keeps its files
 
-| What | Where (Linux) |
+| What | Where |
 |---|---|
 | Settings, plus up to 5 automatic backups | `~/.config/stream-preflight` |
 | History, past streams, preview frames, reports | `~/.local/share/stream-preflight` |
 | Logs (1 MB per file, 3 kept) and crash notes | `~/.local/state/stream-preflight` |
-| The program | `~/.local/bin/stream-preflight` |
+| The program | `/usr/bin/stream-preflight` (from the AUR package) |
 
-Versions up to beta.8 used `~/.config/streampreflight` and `~/.local/share/streampreflight`; they're moved automatically, and the old names become links so an older version still finds your settings. Preflight keeps its data in `~/.local/share` rather than `~/.cache` because history is worth keeping. Installs from a package manager put the program in `/usr/bin`.
+Versions up to beta.8 used `~/.config/streampreflight` and `~/.local/share/streampreflight`; they're moved automatically, and the old names become links so an older version still finds your settings. Preflight keeps its data in `~/.local/share` rather than `~/.cache` because history is worth keeping. Versions up to beta.14 put the program in `~/.local/bin`; `stream-preflight --uninstall` removes such a copy.
 
 ## Privacy
 
 - Nothing is sent anywhere automatically, and there's no analytics.
-- The only automatic network use: an optional daily update check (reads GitHub's public list of this project's releases), and an optional upload speed test during scans. If your PC's DNS can't find GitHub, the update check asks Cloudflare, then Google, for GitHub's address (only the name `api.github.com` is sent); **Settings › Privacy** turns that off. Both can be turned off in Settings.
+- The only automatic network use: an optional daily update check (reads GitHub's public list of this project's releases), and an optional upload speed test during scans. If your PC's DNS can't find GitHub, the update check asks Cloudflare, then Google, for GitHub's address (only the name `api.github.com` is sent); **Settings › Privacy & data** turns that off. Both can be turned off in Settings.
 - Never collected: stream keys, passwords, tokens, account names, emails, chat, audio, video, IP or MAC addresses, Wi-Fi names, serial numbers or product keys.
 - Bug reports are saved on your PC for you to look at first, and **Report a problem** shows exactly what's in them. Home folders (`~`), user and PC names (`<user>`, `<host>`), Steam IDs (`<steamid>`), IP and MAC addresses (`<ip>`, `<mac>`), keys and tokens (`<secret>`), player names, and OBS scene and source names are removed. Reports and logs delete themselves after 14 days.
-- The OBS password is encrypted with Windows' data protection on Windows, and stored in a file only you can read on Linux.
+- The OBS password is stored in a file only you can read.
 - Paired mode talks only to computers on your home network, and only after you've typed the code.
 - **Also running** reads program names, never window titles, and which programs play sound, never what they play. Network use during a test is the whole PC's total, never which site.
 
@@ -122,20 +130,20 @@ The full statement is in [PRIVACY.md](PRIVACY.md); common questions are answered
 
 ## Building from source
 
-Uses the Rust version pinned in `rust-toolchain.toml` (rustup installs it). Before uploading, run `sh scripts/check.sh`: it runs exactly what CI runs (formatting, clippy, build, tests, the program's self-test, dependency licences, shell scripts and GitHub's YAML files). It needs rustup, cargo-deny, shellcheck and PyYAML, and lists anything missing with the install command; on Arch or CachyOS: `sudo pacman -S --needed rustup cargo-deny shellcheck python-yaml`, then `rustup toolchain install` in the project folder. Exit code 0 = passed, 1 = a check failed, 3 = only tools missing. The window code lives in `src/app/`, one file per screen (`home.rs`, `test.rs`, `fixes.rs`, `results.rs`, `live.rs`, `history_page.rs`, `settings.rs`, `help.rs`, `setup.rs`) plus `state.rs` (data and background work), `shell.rs` (the rail, top bar, Next bar, banners, update dialog), `connect.rs` (connecting to OBS), `flow.rs` (shortcuts, command search, What's new, tour), `undo.rs`, `tray.rs`, `pcs.rs` and `widgets.rs`. All colours are in `src/theme.rs`; fonts and their licences are in `assets/fonts`, and `tools/lucide-subset.py` rebuilds the icon font.
+Uses the Rust version pinned in `rust-toolchain.toml` (rustup installs it). Before uploading, run `sh scripts/check.sh`: it runs exactly what CI runs (formatting, clippy, build, tests, the program's self-test, dependency licences, shell scripts and GitHub's YAML files). It needs rustup, cargo-deny, shellcheck and PyYAML, and lists anything missing with the install command; on CachyOS: `sudo pacman -S --needed rustup qt6-declarative kirigami cargo-deny shellcheck python-yaml`, then `rustup toolchain install` in the project folder. Exit code 0 = passed, 1 = a check failed, 3 = only tools missing. The app's state and actions are in `src/appcore/`, the window is `src/gui/` and `qml/` (one file per page), and the colours are in `src/palette.rs` and `qml/Theme.qml`. Fonts and their licences are in `assets/fonts`.
 
 ```sh
 cargo build --release
 cargo test
 ```
 
-Linux release builds use `cargo zigbuild --release --target x86_64-unknown-linux-gnu.2.31` for compatibility with older distributions.
+Release builds are made in an Arch Linux container, against the same Qt and Kirigami packages CachyOS uses.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for how changes are made and [RELEASING.md](RELEASING.md) for how versions are published.
 
 ## Uninstall
 
-**Settings › About & uninstall › Uninstall** removes the program and its menu entry. Your settings and logs stay unless you tick **Also delete my settings and logs**. From a terminal: `stream-preflight --uninstall`, or the install line with `-s -- --uninstall`. On Windows you can also uninstall from **Settings › Apps**. Installed from the AUR? Remove it with pacman (`sudo pacman -R stream-preflight-bin`). OBS and your games are never touched.
+Remove it with pacman: `sudo pacman -R stream-preflight-bin` (or `stream-preflight` if you built it from source). Your settings, history and logs in your home folder stay; delete `~/.config/stream-preflight`, `~/.local/share/stream-preflight` and `~/.local/state/stream-preflight` to remove them too. A copy installed by the old one-line installer (beta.14 and earlier) is removed with `stream-preflight --uninstall`. OBS and your games are never touched.
 
 ## Help and security
 

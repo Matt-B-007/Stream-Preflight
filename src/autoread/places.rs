@@ -16,10 +16,6 @@ pub(super) fn user_roots(loc: &Located) -> Vec<PathBuf> {
             }
         }
     }
-    #[cfg(windows)]
-    if let Ok(p) = std::env::var("USERPROFILE") {
-        homes.push(PathBuf::from(p));
-    }
     let mut out = Vec::new();
     for h in homes {
         for sub in [
@@ -47,7 +43,6 @@ pub(super) fn user_roots(loc: &Located) -> Vec<PathBuf> {
 #[allow(unused_mut)]
 pub(super) fn native_roots() -> Vec<PathBuf> {
     let mut v = Vec::new();
-    #[cfg(not(windows))]
     if let Some(h) = crate::util::home_dir() {
         for s in [
             ".config",
@@ -237,18 +232,8 @@ pub(super) fn enter_dir(p: &Path) -> bool {
 pub(super) fn unreal_files(project: &str, roots: &[PathBuf]) -> Vec<PathBuf> {
     let mut out = Vec::new();
     let mut bases: Vec<PathBuf> = roots.to_vec();
-    #[cfg(not(windows))]
     if let Some(h) = crate::util::home_dir() {
         bases.push(h.join(".config/Epic"));
-    }
-    #[cfg(windows)]
-    if let Ok(l) = std::env::var("LOCALAPPDATA") {
-        // Game Pass: Packages/<pkg>/LocalCache/Local/<Project>
-        if let Ok(rd) = std::fs::read_dir(PathBuf::from(&l).join("Packages")) {
-            for e in rd.flatten() {
-                bases.push(e.path().join("LocalCache/Local"));
-            }
-        }
     }
     for b in bases {
         let Ok(rd) = std::fs::read_dir(&b) else {

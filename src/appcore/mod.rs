@@ -257,12 +257,11 @@ pub struct App {
     reading_at: f64,
     tray: Option<crate::tray::Tray>,
     tray_tried: bool,
-    win_hwnd: isize,
     hidden: bool,
     quitting: bool,
-    /// Can the window be hidden (Windows, X11), or only minimized (Wayland)?
+    /// Can the window be hidden, or only minimized (some Wayland desktops)?
     can_hide: bool,
-    /// Started with --tray (Windows; Linux uses the tray-only mode instead).
+    /// Started with --tray (normally the tray-only mode handles that instead).
     start_hidden: bool,
     tray_hint_shown: bool,
     /// A stream started with the test flag still marked on: asking if it's real.

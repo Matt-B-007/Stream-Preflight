@@ -74,9 +74,8 @@ fn cities_no_ingame_cap() {
         .iter()
         .find(|o| o.id == "cap")
         .expect("outside cap");
-    if cfg!(not(windows)) {
-        assert!(cap.changes[0].to.contains("DXVK_FRAME_RATE=120"));
-    }
+    assert!(cap.changes[0].to.contains("DXVK_FRAME_RATE=120"));
+
     assert!(i.options.iter().any(|o| o.id == "tune"));
     assert!(
         a.setup

@@ -306,7 +306,6 @@ pub fn start_session() {
 
 /// Logging out, shutting down or `kill` ask the program to stop with a signal.
 /// That's a normal end, not a crash: the marker is removed before stopping.
-#[cfg(unix)]
 fn close_cleanly_on_signals() {
     use std::os::unix::ffi::OsStrExt;
     static MARKER: OnceLock<std::ffi::CString> = OnceLock::new();
@@ -333,9 +332,6 @@ fn close_cleanly_on_signals() {
         }
     }
 }
-
-#[cfg(not(unix))]
-fn close_cleanly_on_signals() {}
 
 /// The marker is removed when the window closes normally.
 pub fn end_session() {

@@ -5,15 +5,12 @@
 //!   --version                 print the version
 //!   --self-test [--quick]     check the program works (quick: seconds, no network, no window)
 //!   --report                  save a problem report and print where it went
-//!   --update                  install the newest version (checked and signed)
-//!   --rollback                go back to the version kept from before the last update
+//!   --update, --rollback, --install
+//!                             say to use the AUR instead (your AUR helper updates Preflight)
 //!   --uninstall [--delete-settings] [--yes]
 //!                             remove the program, menu entry and login entry
 //!                             (settings, history and logs stay unless --delete-settings;
 //!                             asks first unless --yes)
-//!   --install                 put the program in place and add the menu entry (Windows)
-//!
-//! On Linux, --update, --rollback and --install say to use the AUR instead.
 //!   --tray                    run in the tray only (see traymode.rs)
 //!
 //! Returns Some(exit code) when a flag was handled, None to open the window.
@@ -47,7 +44,6 @@ const KNOWN: [&str; 15] = [
 pub const AUR_LINE: &str =
     "install and update Stream Preflight from the AUR (for example: paru -S stream-preflight-bin).";
 
-#[cfg(not(windows))]
 pub const HELP: &str = "Usage: stream-preflight [OPTION]
 
 With no option, opens the Stream Preflight window.
@@ -62,22 +58,6 @@ With no option, opens the Stream Preflight window.
   --tray                 Start in the tray, without a window
 
 Updates come from the AUR: your AUR helper installs them.";
-
-#[cfg(windows)]
-pub const HELP: &str = "Usage: stream-preflight [OPTION]
-
-With no option, opens the Stream Preflight window.
-
-  --help                 Show this list
-  --version              Print the version
-  --self-test [--quick]  Check that the program and its files are in order
-  --report               Save a bug report and print where it is
-  --update               Install the newest version (checksum, signature and self-test checked)
-  --rollback             Go back to the version you had before the last update
-  --uninstall            Remove the program and its menu entry; asks first
-      --delete-settings  ...and remove settings, history and logs too
-      --yes              ...without asking
-  --tray                 Start in the tray, without a window";
 
 /// The first argument the program doesn't know (file hints for --self-check are allowed).
 fn unknown_flag(args: &[String]) -> Option<&String> {
@@ -111,24 +91,13 @@ pub fn handle(args: &[String]) -> Option<i32> {
         return Some(report());
     }
     // On Linux, Preflight comes from the AUR, and your AUR helper updates it.
-    if !cfg!(windows) {
-        for f in ["--update", "--rollback", "--install"] {
-            if has(args, f) {
-                eprintln!("{f} isn't used on Linux any more: {AUR_LINE}");
-                return Some(1);
-            }
+    for f in ["--update", "--rollback", "--install"] {
+        if has(args, f) {
+            eprintln!("{f} isn't used on Linux any more: {AUR_LINE}");
+            return Some(1);
         }
     }
-    #[cfg(windows)]
-    if has(args, "--update") {
-        return Some(update());
-    }
-    #[cfg(windows)]
-    if has(args, "--rollback") {
-        return Some(rollback());
-    }
-    // Windows "Installed apps › Uninstall" passes --uninstall too; there it opens the window's dialog.
-    if has(args, "--uninstall") && !cfg!(windows) {
+    if has(args, "--uninstall") {
         // A package's files belong to the package manager.
         if crate::update::managed_install().is_some() {
             eprintln!(
@@ -358,56 +327,6 @@ fn report() -> i32 {
         }
         Err(e) => {
             eprintln!("Couldn't save the report: {e}");
-            1
-        }
-    }
-}
-
-#[cfg(windows)]
-fn update() -> i32 {
-    let st = crate::config::Settings::load();
-    crate::doh::ENABLED.store(st.dns_fallback, std::sync::atomic::Ordering::Relaxed);
-    let beta =
-        st.updates_beta || (crate::update::is_beta_version(util::VERSION) && !st.updates_beta_set);
-    println!(
-        "Checking GitHub for updates ({})...",
-        if beta { "beta" } else { "stable" }
-    );
-    let u = match crate::update::check(beta) {
-        Ok(u) => u,
-        Err(e) => {
-            eprintln!("{e}");
-            return 1;
-        }
-    };
-    if !u.newer {
-        println!("You're up to date (v{}).", u.current);
-        return 0;
-    }
-    println!("Installing v{} (you have v{})...", u.latest, u.current);
-    match crate::update::install(&u) {
-        Ok(_) => {
-            println!("Update installed. Restart Stream Preflight to use it.");
-            println!("To go back, run: stream-preflight --rollback");
-            0
-        }
-        Err(e) => {
-            eprintln!("{e}");
-            1
-        }
-    }
-}
-
-#[cfg(windows)]
-fn rollback() -> i32 {
-    match crate::update::rollback() {
-        Ok((v, _)) => {
-            println!("Went back to v{v}. Restart Stream Preflight to use it.");
-            println!("The version you had is kept, so you can run --rollback again to return.");
-            0
-        }
-        Err(e) => {
-            eprintln!("{e}");
             1
         }
     }

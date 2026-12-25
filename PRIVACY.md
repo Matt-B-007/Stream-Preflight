@@ -44,7 +44,7 @@ Reports, logs and crash notes delete themselves after 14 days.
 
 ## Your OBS password
 
-On Linux it's stored in a file only your user can read; on Windows it's encrypted with Windows' data protection. It's saved only after it has connected successfully.
+It's stored in a file only your user can read. It's saved only after it has connected successfully.
 
 ## What it changes
 

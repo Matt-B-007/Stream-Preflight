@@ -2,7 +2,7 @@
 //! Updates from GitHub Releases (github.com/Matt-B-007/Stream-Preflight).
 //!
 //! A release counts only when it has all three files:
-//!   stream-preflight-arch.gz    the program (Windows: stream-preflight-windows.exe.gz)
+//!   stream-preflight-arch.gz    the program
 //!   SHA256SUMS                  its checksum
 //!   SHA256SUMS.minisig          a minisign signature of SHA256SUMS
 //! Installing checks the signature (either of the two embedded public keys),
@@ -13,10 +13,6 @@
 //! A check reads GitHub's public release list; nothing about you is sent.
 
 use serde::Serialize;
-#[cfg(windows)]
-use std::io::Read;
-#[cfg(windows)]
-use std::path::Path;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -56,13 +52,9 @@ pub struct UpdateInfo {
 
 /// The program's file name in a release, for this computer.
 pub fn asset_name() -> &'static str {
-    if cfg!(windows) {
-        "stream-preflight-windows.exe.gz"
-    } else {
-        // Built on Arch for the stream-preflight-bin AUR package. (Not named
-        // stream-preflight-linux.gz, so beta.14's self-updater doesn't offer it.)
-        "stream-preflight-arch.gz"
-    }
+    // Built on Arch for the stream-preflight-bin AUR package. (Not named
+    // stream-preflight-linux.gz, so beta.14's self-updater doesn't offer it.)
+    "stream-preflight-arch.gz"
 }
 
 /// A version like 0.1.0-beta.8 (anything after a dash) is a beta.
@@ -100,12 +92,6 @@ fn agent(secs: u64) -> ureq::Agent {
 
 pub fn check(beta: bool) -> Result<UpdateInfo, String> {
     pick(beta, false)
-}
-
-/// The newest stable version, even if it's older than this beta ("Switch back to stable").
-#[cfg(windows)]
-pub fn check_stable() -> Result<UpdateInfo, String> {
-    pick(false, true)
 }
 
 fn pick(beta: bool, stable_even_if_older: bool) -> Result<UpdateInfo, String> {
@@ -195,21 +181,9 @@ pub fn choose(json: &str, beta: bool, stable_even_if_older: bool) -> Result<Upda
     Ok(u)
 }
 
-// Used when Windows updates itself.
-#[cfg(windows)]
-/// The public keys to trust: the two embedded ones (debug builds can add a test key).
-fn trusted_keys() -> Vec<String> {
-    #[allow(unused_mut)]
-    let mut v: Vec<String> = PUBLIC_KEYS.iter().map(|(_, k)| k.to_string()).collect();
-    #[cfg(debug_assertions)]
-    if let Ok(k) = std::env::var("STREAM_PREFLIGHT_TEST_PUBKEY") {
-        v.push(k);
-    }
-    v
-}
-
-// Used when Windows updates itself; the tests check it on every system.
-#[cfg(any(windows, test))]
+// The AUR package checks signatures itself; this is kept so the tests can
+// check the embedded keys against signed files.
+#[cfg(test)]
 /// Checks a minisign signature of `data` against the trusted keys.
 /// Returns which key matched.
 pub fn verify_signature(data: &[u8], sig_text: &str, keys: &[String]) -> Result<usize, String> {
@@ -226,8 +200,7 @@ pub fn verify_signature(data: &[u8], sig_text: &str, keys: &[String]) -> Result<
     Err("The update isn't signed by Stream Preflight's maintainer, so it wasn't installed.".into())
 }
 
-// Used when Windows updates itself; the tests check it on every system.
-#[cfg(any(windows, test))]
+#[cfg(test)]
 /// The checksum for `name` in a SHA256SUMS file ("<hash>  <name>" lines).
 pub fn sum_for(sums: &str, name: &str) -> Option<String> {
     sums.lines().find_map(|l| {
@@ -237,219 +210,9 @@ pub fn sum_for(sums: &str, name: &str) -> Option<String> {
     })
 }
 
-// Used when Windows updates itself.
-#[cfg(windows)]
-pub fn sha256_hex(b: &[u8]) -> String {
-    use sha2::{Digest, Sha256};
-    Sha256::digest(b)
-        .iter()
-        .map(|x| format!("{x:02x}"))
-        .collect()
-}
-
-/// Unpacks a downloaded .gz and makes sure it's a program for this system.
-#[cfg(windows)]
-pub fn unpack(gz: &[u8]) -> Result<Vec<u8>, String> {
-    let mut out = Vec::new();
-    flate2::read::GzDecoder::new(gz)
-        .take(400 * 1024 * 1024)
-        .read_to_end(&mut out)
-        .map_err(|e| format!("Couldn't unpack the update: {e}"))?;
-    let magic: &[u8] = if cfg!(windows) { b"MZ" } else { b"\x7fELF" };
-    if !out.starts_with(magic) {
-        return Err("The download isn't a program for this system, so it wasn't installed.".into());
-    }
-    Ok(out)
-}
-
-#[cfg(windows)]
-fn get_bytes(url: &str, limit: u64) -> Result<Vec<u8>, String> {
-    agent(300)
-        .get(url)
-        .call()
-        .map_err(|e| match e {
-            ureq::Error::StatusCode(404) => {
-                "GitHub doesn't have that file (yet). Try again in a few minutes.".to_string()
-            }
-            e => format!("Couldn't download the update: {e}"),
-        })?
-        .body_mut()
-        .with_config()
-        .limit(limit)
-        .read_to_vec()
-        .map_err(|e| format!("Download failed: {e}"))
-}
-
-/// Where the previous version is kept for "Go back".
+/// Where versions up to beta.14 kept the version from before an update (removed on uninstall).
 pub fn previous_dir() -> PathBuf {
     crate::util::dirs().data.join("previous")
-}
-
-/// The version kept for "Go back", if any.
-#[cfg(windows)]
-pub fn previous_version() -> Option<String> {
-    let d = previous_dir();
-    d.join(prog_name())
-        .exists()
-        .then(|| std::fs::read_to_string(d.join("version.txt")).ok())
-        .flatten()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-}
-
-#[cfg(windows)]
-fn prog_name() -> &'static str {
-    if cfg!(windows) {
-        "stream-preflight.exe"
-    } else {
-        "stream-preflight"
-    }
-}
-
-/// Runs `<program> --self-test --quick` and waits up to 30 seconds.
-#[cfg(windows)]
-pub fn quick_self_test(p: &Path) -> Result<(), String> {
-    let mut c = std::process::Command::new(p);
-    c.args(["--self-test", "--quick"])
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped());
-    let mut child = c
-        .spawn()
-        .map_err(|e| format!("The new version couldn't start: {e}"))?;
-    let t = std::time::Instant::now();
-    loop {
-        match child.try_wait() {
-            Ok(Some(st)) if st.success() => return Ok(()),
-            Ok(Some(st)) => {
-                let mut err = String::new();
-                if let Some(mut o) = child.stdout.take() {
-                    let _ = o.read_to_string(&mut err);
-                }
-                log::warn!("New version's self-test failed ({st}): {}", err.trim());
-                return Err("The new version failed its self-test, so it wasn't installed. You're still on the current version.".into());
-            }
-            Ok(None) if t.elapsed() < Duration::from_secs(30) => {
-                std::thread::sleep(Duration::from_millis(100))
-            }
-            _ => {
-                let _ = child.kill();
-                return Err(
-                    "The new version didn't finish its self-test, so it wasn't installed.".into(),
-                );
-            }
-        }
-    }
-}
-
-// Only Windows updates itself, and a Windows program needs no execute bit.
-#[cfg(windows)]
-fn make_executable(_p: &Path) {}
-
-/// Keeps a copy of the running program (and its version) for "Go back".
-#[cfg(windows)]
-fn keep_previous(me: &Path, version: &str) -> Result<(), String> {
-    let d = previous_dir();
-    std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
-    let tmp = d.join(format!("{}.tmp", prog_name()));
-    std::fs::copy(me, &tmp)
-        .map_err(|e| format!("Couldn't keep the current version for Go back: {e}"))?;
-    make_executable(&tmp);
-    std::fs::rename(&tmp, d.join(prog_name())).map_err(|e| e.to_string())?;
-    let vt = d.join("version.txt.tmp");
-    std::fs::write(&vt, version).map_err(|e| e.to_string())?;
-    std::fs::rename(&vt, d.join("version.txt")).map_err(|e| e.to_string())
-}
-
-/// Puts `new` (already next to the program) in place of the running program.
-#[cfg(windows)]
-fn swap_in(new: &Path, me: &Path) -> Result<(), String> {
-    #[cfg(windows)]
-    {
-        // A running .exe can be renamed but not overwritten.
-        let old = me.with_extension("old");
-        let _ = std::fs::remove_file(&old);
-        std::fs::rename(me, &old)
-            .map_err(|e| format!("Couldn't move the old version aside: {e}"))?;
-    }
-    if let Err(e) = std::fs::rename(new, me) {
-        #[cfg(windows)]
-        let _ = std::fs::rename(me.with_extension("old"), me);
-        return Err(format!("Couldn't put the update in place: {e}"));
-    }
-    Ok(())
-}
-
-/// Downloads, checks (signature, checksum, self-test), keeps the current
-/// version for Go back, and swaps in the update. Returns the program to start.
-#[cfg(windows)]
-pub fn install(u: &UpdateInfo) -> Result<PathBuf, String> {
-    install_with(u, &trusted_keys())
-}
-
-#[cfg(windows)]
-pub fn install_with(u: &UpdateInfo, keys: &[String]) -> Result<PathBuf, String> {
-    if let Some(m) = managed_install() {
-        return Err(m);
-    }
-    let (Some(au), Some(su), Some(gu)) = (&u.asset_url, &u.sums_url, &u.sig_url) else {
-        return Err("This release isn't ready yet (its signed files aren't there).".into());
-    };
-    let sums = get_bytes(su, 64 * 1024)?;
-    let sig = String::from_utf8(get_bytes(gu, 16 * 1024)?)
-        .map_err(|_| "The signature file is damaged.".to_string())?;
-    let which = verify_signature(&sums, &sig, keys)?;
-    let want = sum_for(&String::from_utf8_lossy(&sums), asset_name())
-        .ok_or("The checksum list doesn't include the program, so it wasn't installed.")?;
-    let gz = get_bytes(au, 200 * 1024 * 1024)?;
-    if sha256_hex(&gz) != want {
-        return Err("The download didn't match its checksum, so it wasn't installed. Try again in a few minutes.".into());
-    }
-    let bytes = unpack(&gz)?;
-    let me = std::env::current_exe().map_err(|e| e.to_string())?;
-    let new = me.with_extension("new");
-    std::fs::write(&new, &bytes).map_err(|e| format!("Couldn't save the update: {e}"))?;
-    make_executable(&new);
-    if let Err(e) = quick_self_test(&new) {
-        let _ = std::fs::remove_file(&new);
-        return Err(e);
-    }
-    keep_previous(&me, crate::util::VERSION)?;
-    swap_in(&new, &me)?;
-    log::info!(
-        "Updated to v{} (signature: {} key, checksum ok, self-test ok)",
-        u.latest,
-        if which == 0 { "primary" } else { "backup" }
-    );
-    Ok(me)
-}
-
-/// "Go back": puts the kept previous version in place, and keeps the current
-/// one so you can return. Returns (the version now installed, the program).
-#[cfg(windows)]
-pub fn rollback() -> Result<(String, PathBuf), String> {
-    if let Some(m) = managed_install() {
-        return Err(m);
-    }
-    let prev_ver = previous_version()
-        .ok_or("There's no earlier version kept on this PC yet. One is kept after each update.")?;
-    let src = previous_dir().join(prog_name());
-    let me = std::env::current_exe().map_err(|e| e.to_string())?;
-    let new = me.with_extension("new");
-    std::fs::copy(&src, &new).map_err(|e| format!("Couldn't copy the earlier version: {e}"))?;
-    make_executable(&new);
-    // Versions before beta.8 don't have a quick self-test (they'd open a window).
-    let has_self_test = semver::Version::parse(&prev_ver)
-        .map(|v| v >= semver::Version::parse("0.1.0-beta.8").unwrap_or(v.clone()))
-        .unwrap_or(false);
-    if has_self_test && let Err(e) = quick_self_test(&new) {
-        let _ = std::fs::remove_file(&new);
-        return Err(e);
-    }
-    keep_previous(&me, crate::util::VERSION)?;
-    swap_in(&new, &me)?;
-    log::info!("Went back to v{prev_ver}");
-    Ok((prev_ver, me))
 }
 
 #[cfg(test)]
@@ -558,24 +321,5 @@ mod tests {
         );
         assert!(sum_for(s, "missing").is_none());
         assert!(is_beta_version("v0.1.0-beta.8") && !is_beta_version("0.1.0"));
-    }
-
-    // unpack is only built for Windows, where the app updates itself.
-    #[cfg(windows)]
-    #[test]
-    fn unpack_checks_the_program() {
-        use std::io::Write;
-        let gz = |b: &[u8]| {
-            let mut e = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
-            e.write_all(b).unwrap();
-            e.finish().unwrap()
-        };
-        let magic: &[u8] = if cfg!(windows) {
-            b"MZ rest"
-        } else {
-            b"\x7fELF rest"
-        };
-        assert_eq!(unpack(&gz(magic)).unwrap(), magic);
-        assert!(unpack(&gz(b"<html>404</html>")).is_err());
     }
 }

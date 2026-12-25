@@ -15,13 +15,13 @@ Both depend on Qt 6 (`qt6-base`, `qt6-declarative`) and `kirigami`, with `qqc2-d
 2. Update both PKGBUILDs (version and checksums):
 
    ```sh
-   sh scripts/aur-update.sh v0.1.0-beta.17
+   sh scripts/aur-update.sh v0.1.0-beta.18
    ```
 
    It downloads the release files and the source tarball to work out the checksums. Give it a folder as the second argument to use release files you already have. On Arch it also writes each `.SRCINFO`.
 3. Try both: `cd packaging/aur/stream-preflight-bin && makepkg -si`, then the same for `stream-preflight`.
 4. Copy each folder's `PKGBUILD` and `.SRCINFO` into its AUR git repository (`ssh://aur@aur.archlinux.org/stream-preflight-bin.git` and `.../stream-preflight.git`), commit and push.
 
-`pkgver` has no dash: `0.1.0-beta.17` becomes `0.1.0beta17`, which pacman sorts before `0.1.0`, so 1.0 upgrades cleanly.
+`pkgver` has no dash: `0.1.0-beta.18` becomes `0.1.0beta18`, which pacman sorts before `0.1.0`, so 1.0 upgrades cleanly.
 
 `scripts/check.sh` checks both PKGBUILDs with `bash -n` and shellcheck.

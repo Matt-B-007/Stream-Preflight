@@ -1,4 +1,4 @@
-# Tester brief: Stream Preflight beta.17
+# Tester brief: Stream Preflight beta.18
 
 Thanks for helping. This is the last beta before 1.0. Everything planned for 1.0 is in it, and the window is new: it's now built with KDE's Kirigami. This round is about finding what's wrong, confusing or missing, especially anything the new window broke.
 
@@ -7,6 +7,8 @@ Thanks for helping. This is the last beta before 1.0. Everything planned for 1.0
 Stream Preflight checks your game, OBS and PC before you go live. You play for two minutes while OBS records; Preflight measures, then tells you the one thing to change next and where. It only reads settings. It never changes them, never controls OBS and never touches the game.
 
 ## What's new since beta.14
+
+Beta.18 is beta.17 made for **CachyOS only**: the Windows code is gone and nothing you see has changed. Everything below (from beta.17) is what to test.
 
 Beta.17 has the **simpler layout**: the same checks and advice, in fewer places. Please say if anything you used before is now hard to find.
 
@@ -31,7 +33,7 @@ From beta.14, still new for 1.0:
 
 ## What you need
 
-- Arch Linux or an Arch-based system such as CachyOS (KDE or GNOME, Wayland or X11), OBS 30 or newer with the WebSocket server on, and a game.
+- CachyOS (KDE Plasma recommended, Wayland or X11), OBS 30 or newer with the WebSocket server on, and a game.
 - About 30 minutes for the main checks; longer if you can test a real stream.
 
 ## How to install

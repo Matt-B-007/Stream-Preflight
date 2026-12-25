@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Every video encoder on this PC: what it is, what it can encode, and
 //! whether something is using it right now. Read-only: NVML on NVIDIA,
-//! per-process DRM usage files on Linux for AMD and Intel, and Windows'
-//! own GPU counters. Only program names are kept, never window titles.
+//! per-process DRM usage files for AMD and Intel. Only program names are kept, never window titles.
 
 use crate::hardware::{HardwareInfo, Vendor};
 use serde::{Deserialize, Serialize};
@@ -109,12 +108,10 @@ pub fn codecs_for(vendor: Vendor, gpu: &str) -> Vec<String> {
 }
 
 fn kind_for(vendor: Vendor) -> Option<&'static str> {
-    Some(match (vendor, cfg!(windows)) {
-        (Vendor::Nvidia, _) => "NVIDIA NVENC",
-        (Vendor::Amd, true) => "AMD AMF",
-        (Vendor::Amd, false) => "VA-API (AMD)",
-        (Vendor::Intel, true) => "Intel Quick Sync",
-        (Vendor::Intel, false) => "VA-API (Intel)",
+    Some(match vendor {
+        Vendor::Nvidia => "NVIDIA NVENC",
+        Vendor::Amd => "VA-API (AMD)",
+        Vendor::Intel => "VA-API (Intel)",
         _ => return None,
     })
 }
@@ -122,31 +119,14 @@ fn kind_for(vendor: Vendor) -> Option<&'static str> {
 /// Looks up program names by process id, only for the few programs using an
 /// encoder (not the whole process list).
 #[derive(Default)]
-struct Names {
-    #[cfg(windows)]
-    sys: Option<sysinfo::System>,
-}
+struct Names {}
 
 impl Names {
     /// A friendly name for a program using the encoder.
     fn get(&mut self, pid: u32) -> String {
-        #[cfg(not(windows))]
         let raw = std::fs::read_to_string(format!("/proc/{pid}/comm"))
             .map(|s| s.trim().to_lowercase())
             .unwrap_or_default();
-        #[cfg(windows)]
-        let raw = {
-            let sys = self.sys.get_or_insert_with(sysinfo::System::new);
-            let p = sysinfo::Pid::from_u32(pid);
-            sys.refresh_processes_specifics(
-                sysinfo::ProcessesToUpdate::Some(&[p]),
-                true,
-                sysinfo::ProcessRefreshKind::nothing(),
-            );
-            sys.process(p)
-                .map(|p| p.name().to_string_lossy().to_lowercase())
-                .unwrap_or_default()
-        };
         friendly(&raw)
     }
 }
@@ -182,7 +162,6 @@ pub fn friendly(raw: &str) -> String {
 
 /// Linux: which programs are using the AMD/Intel video encode engine, from
 /// /proc/<pid>/fdinfo (the kernel's own usage counters). Two quick samples.
-#[cfg(not(windows))]
 fn drm_encode_users(names: &mut Names) -> (Option<f32>, Vec<EncSession>) {
     use std::collections::HashMap;
     fn read_all() -> HashMap<u32, u64> {
@@ -259,46 +238,6 @@ fn drm_encode_users(names: &mut Names) -> (Option<f32>, Vec<EncSession>) {
     (Some((busy_ns as f32 / 4.0e6).min(100.0)), users)
 }
 
-/// Windows: the "GPU Engine" counters name the program (pid) of each video
-/// encode engine user.
-#[cfg(windows)]
-fn windows_encode_users(names: &mut Names) -> (Option<f32>, Vec<EncSession>) {
-    let script = "(Get-Counter '\\GPU Engine(*engtype_VideoEncode)\\Utilization Percentage' -ErrorAction SilentlyContinue).CounterSamples | Where-Object {$_.CookedValue -gt 0.5} | ForEach-Object { $_.InstanceName + '=' + [math]::Round($_.CookedValue,1) }";
-    let mut cmd = std::process::Command::new("powershell");
-    cmd.args(["-NoProfile", "-NonInteractive", "-Command", script]);
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000);
-    }
-    let Ok(o) = cmd.output() else {
-        return (None, Vec::new());
-    };
-    let text = String::from_utf8_lossy(&o.stdout);
-    let mut users = Vec::new();
-    let mut busy = 0.0f32;
-    for l in text.lines() {
-        let Some((inst, val)) = l.split_once('=') else {
-            continue;
-        };
-        busy = busy.max(val.trim().parse().unwrap_or(0.0));
-        if let Some(pid) = inst
-            .split('_')
-            .skip_while(|p| *p != "pid")
-            .nth(1)
-            .and_then(|p| p.parse::<u32>().ok())
-        {
-            let s = EncSession {
-                app: names.get(pid),
-                ..Default::default()
-            };
-            if !users.contains(&s) {
-                users.push(s);
-            }
-        }
-    }
-    (Some(busy), users)
-}
-
 /// Reads the encoders on request, on one long-lived thread that keeps NVIDIA's
 /// library open between readings instead of loading it every few seconds.
 pub struct Watcher {
@@ -368,10 +307,7 @@ impl Reader {
         let names = &mut self.names;
         let mut out: Vec<EncoderInfo> = Vec::new();
         let mut nv_index = 0u32;
-        #[cfg(not(windows))]
         let mut drm_done = false;
-        #[cfg(windows)]
-        let mut win_done = false;
         for g in &hw.gpus {
             let Some(kind) = kind_for(g.vendor) else {
                 continue;
@@ -427,18 +363,9 @@ impl Reader {
                 }
                 nv_index += 1;
             } else {
-                #[cfg(not(windows))]
                 if !drm_done {
                     drm_done = true;
                     let (busy, users) = drm_encode_users(names);
-                    e.can_tell = busy.is_some();
-                    e.busy = busy;
-                    e.sessions = users;
-                }
-                #[cfg(windows)]
-                if !win_done {
-                    win_done = true;
-                    let (busy, users) = windows_encode_users(names);
                     e.can_tell = busy.is_some();
                     e.busy = busy;
                     e.sessions = users;

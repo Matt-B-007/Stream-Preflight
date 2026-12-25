@@ -341,14 +341,6 @@ impl GameResult {
 
 pub fn steam_roots() -> Vec<PathBuf> {
     let mut v = Vec::new();
-    #[cfg(windows)]
-    {
-        if let Some(p) = crate::winsys::steam_path() {
-            v.push(p);
-        }
-        v.push(PathBuf::from(r"C:\Program Files (x86)\Steam"));
-    }
-    #[cfg(not(windows))]
     if let Some(h) = crate::util::home_dir() {
         v.push(h.join(".steam/steam"));
         v.push(h.join(".local/share/Steam"));
@@ -447,11 +439,7 @@ fn expand(pattern: &str, steam_roots: &[PathBuf], libs: &[PathBuf]) -> Vec<PathB
 fn glob(path: &str) -> Vec<PathBuf> {
     let norm = path.replace('\\', "/");
     if !norm.contains('*') {
-        return vec![PathBuf::from(if cfg!(windows) {
-            norm.replace('/', "\\")
-        } else {
-            norm
-        })];
+        return vec![PathBuf::from(norm)];
     }
     let mut parts = norm.split('/').peekable();
     let mut current: Vec<PathBuf> = vec![];
@@ -1244,7 +1232,6 @@ fn evaluate(
 
 /// Depth-limited search for a file name (case-insensitive). Reads folder
 /// listings only.
-#[cfg(not(windows))]
 fn find_file(dir: &Path, name: &str, depth: u32, visited: &mut u32) -> Option<PathBuf> {
     if depth == 0 || *visited > 20_000 {
         return None;
@@ -1365,21 +1352,12 @@ pub fn scan(
                 ordered_libs.push(l.clone());
             }
         }
-        #[cfg(windows)]
-        for d in &p.detect_windows {
-            if expand(d, &roots, &libs).iter().any(|x| x.exists()) {
-                installed = true;
-                if hint.is_empty() {
-                    hint = "settings file present".into();
-                }
-            }
-        }
         let running = procs
             .iter()
             .any(|(n, _)| p.processes.iter().any(|w| process_matches(n, w)));
-        let platform_note = if cfg!(not(windows)) && !p.linux_supported {
+        let platform_note = if !p.linux_supported {
             Some(format!(
-                "{} doesn't run on Linux yet, so this profile is Windows-only for now.",
+                "{} doesn't run on Linux yet, so Preflight can't use this profile yet.",
                 p.name
             ))
         } else {
@@ -1390,11 +1368,6 @@ pub fn scan(
         let mut settings = BTreeMap::new();
         for sf in &p.settings_files {
             let mut candidates: Vec<PathBuf> = Vec::new();
-            #[cfg(windows)]
-            if let Some(w) = &sf.windows {
-                candidates.extend(expand(w, &roots, &ordered_libs));
-            }
-            #[cfg(not(windows))]
             {
                 if let Some(l) = &sf.linux {
                     candidates.extend(expand(l, &roots, &ordered_libs));
@@ -1420,7 +1393,6 @@ pub fn scan(
             let mut found = candidates.iter().find(|c| c.is_file()).cloned();
             // Fallback: look for the file by name anywhere in the game's
             // Proton user folder (some games save somewhere unexpected).
-            #[cfg(not(windows))]
             if found.is_none()
                 && let (Some(rel), Some(id)) = (&sf.proton, p.steam_appid)
             {

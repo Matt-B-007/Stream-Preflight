@@ -303,7 +303,7 @@ pub fn to_game_result(loc: &Located, rd: Reading, running: bool) -> GameResult {
     }
 
     let used = hits.len();
-    let proton = loc.prefix.is_some() && cfg!(not(windows));
+    let proton = loc.prefix.is_some();
     let engine_text = if rd.engine.is_empty() {
         String::new()
     } else {

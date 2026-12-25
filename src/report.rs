@@ -712,11 +712,6 @@ pub fn save(sections: &[Section], id: &str) -> Result<std::path::PathBuf, String
 /// "show this file" request (Dolphin, Nautilus and others answer it and come
 /// to the front); xdg-open on the folder is the fallback.
 pub fn show_file(p: &std::path::Path) {
-    #[cfg(windows)]
-    let _ = std::process::Command::new("explorer")
-        .arg(format!("/select,{}", p.display()))
-        .spawn();
-    #[cfg(not(windows))]
     {
         let uri = format!("file://{}", p.display()).replace(' ', "%20");
         let tries: [(&str, Vec<String>); 2] = [
@@ -767,55 +762,10 @@ pub fn show_file(p: &std::path::Path) {
 
 /// Opens a file with its default app (the report .txt in a text editor).
 pub fn open_file(p: &std::path::Path) {
-    #[cfg(windows)]
-    let _ = std::process::Command::new("cmd")
-        .args(["/c", "start", "", &p.display().to_string()])
-        .spawn();
-    #[cfg(not(windows))]
     crate::util::run_and_forget(std::process::Command::new("xdg-open").arg(p));
 }
 
-/// Copies text with the system's own tool as well (wl-copy on Wayland,
-/// xclip/xsel on X11), in case the app's clipboard doesn't reach other apps.
-// Only the Windows window uses this; Qt's clipboard works on Wayland by itself.
-#[cfg_attr(not(windows), allow(dead_code))]
-pub fn copy_fallback(text: &str) {
-    #[cfg(not(windows))]
-    {
-        use std::io::Write;
-        let wayland = std::env::var("WAYLAND_DISPLAY").is_ok();
-        let tools: Vec<(&str, Vec<&str>)> = if wayland {
-            vec![("wl-copy", vec![])]
-        } else {
-            vec![
-                ("xclip", vec!["-selection", "clipboard"]),
-                ("xsel", vec!["--clipboard", "--input"]),
-            ]
-        };
-        for (cmd, args) in tools {
-            if let Ok(mut c) = std::process::Command::new(cmd)
-                .args(&args)
-                .stdin(std::process::Stdio::piped())
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .spawn()
-            {
-                if let Some(mut i) = c.stdin.take() {
-                    let _ = i.write_all(text.as_bytes());
-                }
-                // wl-copy stays running to serve the clipboard; don't wait.
-                return;
-            }
-        }
-    }
-    #[cfg(windows)]
-    let _ = text;
-}
-
 pub fn open_folder(p: &std::path::Path) {
-    #[cfg(windows)]
-    let _ = std::process::Command::new("explorer").arg(p).spawn();
-    #[cfg(not(windows))]
     crate::util::run_and_forget(std::process::Command::new("xdg-open").arg(p));
 }
 

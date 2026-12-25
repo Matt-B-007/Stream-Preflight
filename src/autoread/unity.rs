@@ -155,41 +155,6 @@ pub fn read_unity_prefs_xml(text: &str) -> Vec<(String, PrefValue)> {
     out
 }
 
-#[cfg(windows)]
-pub(super) fn read_windows_reg(key: &str) -> Option<Vec<(String, PrefValue)>> {
-    use winreg::RegKey;
-    use winreg::enums::{HKEY_CURRENT_USER, RegType};
-    let k = RegKey::predef(HKEY_CURRENT_USER).open_subkey(key).ok()?;
-    let mut out = Vec::new();
-    for (name, v) in k.enum_values().flatten().take(2000) {
-        let pv = match v.vtype {
-            RegType::REG_DWORD if v.bytes.len() >= 4 => {
-                PrefValue::Int(
-                    i32::from_le_bytes([v.bytes[0], v.bytes[1], v.bytes[2], v.bytes[3]]) as i64,
-                )
-            }
-            RegType::REG_QWORD if v.bytes.len() >= 8 => {
-                let mut a = [0u8; 8];
-                a.copy_from_slice(&v.bytes[..8]);
-                PrefValue::Float(f64::from_le_bytes(a))
-            }
-            RegType::REG_SZ => PrefValue::Text(
-                String::from_utf16_lossy(
-                    &v.bytes
-                        .chunks(2)
-                        .map(|c| u16::from_le_bytes([c[0], *c.get(1).unwrap_or(&0)]))
-                        .collect::<Vec<_>>(),
-                )
-                .trim_end_matches('\0')
-                .to_string(),
-            ),
-            _ => decode_bytes(&v.bytes),
-        };
-        out.push((unity_key(&name), pv));
-    }
-    Some(out)
-}
-
 /// Long numbers in setting names (Steam IDs, account numbers) are hidden.
 pub fn hide_numbers(name: &str) -> String {
     let mut out = String::new();
@@ -282,7 +247,6 @@ pub(super) fn unity_prefs(
             ));
         }
     }
-    #[cfg(not(windows))]
     if found.is_none()
         && let Some(h) = crate::util::home_dir()
     {
@@ -297,12 +261,6 @@ pub(super) fn unity_prefs(
                 read_unity_prefs_xml(&t),
                 Some(p),
             ));
-        }
-    }
-    #[cfg(windows)]
-    if found.is_none() {
-        if let Some(v) = read_windows_reg(&key) {
-            found = Some((format!("Registry: HKEY_CURRENT_USER\\{key}"), v, None));
         }
     }
     let (shown, values, real) = found?;

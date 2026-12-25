@@ -12,7 +12,7 @@ A refactor with no behaviour changes, kept apart from features so any bug can be
 
 ## beta.17: simpler layout (built 2026-12-12)
 
-Done: 1–12. Differences from the mockup: the Ready page's go-live checks (mic, game audio, capture, webcam, other recorders, manual ticks) moved to a **Before you go live** card on the Deck so none are lost; History opens streams only (tests in the list aren't clickable yet); the tour stays, with updated text. Per-game style moved from the top bar to the game chip's menu. Not in this build: one tray process (needs KDE Wayland testing) and the shared core for Windows (can't be built here).
+Done: 1–12. Differences from the mockup: the Ready page's go-live checks (mic, game audio, capture, webcam, other recorders, manual ticks) moved to a **Before you go live** card on the Deck so none are lost; History opens streams only (tests in the list aren't clickable yet); the tour stays, with updated text. Per-game style moved from the top bar to the game chip's menu. Not in this build: one tray process (needs KDE Wayland testing) and the shared core for Windows (dropped in beta.18: CachyOS only).
 
 Changes what users see, so it's its own build. Mockup: https://claude.ai/artifact/SdV79hMsx4XDnMEytvEu5s (Stream Preflight: simpler layout). Approved 2026-12-12.
 
@@ -35,4 +35,4 @@ Every removal or merge above was approved on 2026-12-12; anything new found whil
 
 - **Tray-only mode** (`traymode.rs`, second process with `tray.pid` and `tray.handoff`) exists because the old window couldn't hide itself on Wayland. A Qt window can, so one process may be enough. Test on KDE Wayland first; behaviour change, so beta.17 or later.
 - ~~**Self-updater code on Linux**~~ Done in beta.16: download, swap and rollback are built only for Windows.
-- **Windows egui window** (`src/app`, `theme.rs`, `icons.rs`, `lucide.ttf`) isn't built anywhere, even in CI. Decide: build it in CI, or drop it and later point Windows at the shared core.
+- ~~**Windows egui window**~~ Removed in beta.18: Stream Preflight is made for CachyOS only.

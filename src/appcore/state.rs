@@ -235,7 +235,6 @@ impl App {
             reading_at: 0.0,
             tray: None,
             tray_tried: false,
-            win_hwnd: 0,
             hidden: false,
             quitting: false,
             can_hide: true,

@@ -1,6 +1,6 @@
 # Test checklist for beta.16 (the 1.0 candidate)
 
-Everything planned for 1.0 is in beta.16, in the new Kirigami window (beta.16 is beta.15 with the code tidied; nothing you see changed). Work through this list on a real setup before 1.0. Tick each line, and note the version, desktop (KDE or GNOME, Wayland or X11), GPU and OBS version at the top of your notes.
+Everything planned for 1.0 is in beta.18, on CachyOS (beta.18 is beta.17 with the Windows code removed; nothing you see changed). Work through this list on a real setup before 1.0. Tick each line, and note the version, desktop (KDE or GNOME, Wayland or X11), GPU and OBS version at the top of your notes.
 
 If something goes wrong: **Help › Send a report**, read the report, and attach it to a GitHub issue.
 
@@ -22,7 +22,7 @@ If something goes wrong: **Help › Send a report**, read the report, and attach
 - [ ] Display scaling (100%, 125%, 150%, 200%) and Settings › General › Text size keep everything readable, with nothing cut off.
 - [ ] Every page and pop-up can be reached and used with the keyboard alone (Tab, Space, Enter, Esc, Alt+1 to Alt+6, Ctrl+K, Ctrl+,).
 - [ ] With a screen reader (Orca), buttons, checkboxes, the rail and the test choices say their name and state.
-- [ ] Minimising, closing to the tray and opening from the tray work on KDE Wayland, KDE X11 and GNOME.
+- [ ] Minimising, closing to the tray and opening from the tray work on CachyOS with KDE Wayland and KDE X11.
 - [ ] The viewer preview pop-up shows both pictures; Earlier, Later and Zoom to actual size work.
 - [ ] Nothing in beta.14's window is missing. Anything missing goes in a report.
 
@@ -118,7 +118,7 @@ If something goes wrong: **Help › Send a report**, read the report, and attach
 ## 10. Appearance and comfort
 
 - [ ] Dark and light both look right; text is readable everywhere.
-- [ ] KDE: menus, text boxes and focus rings look at home. GNOME: the same.
+- [ ] KDE: menus, text boxes and focus rings look at home.
 - [ ] While a game is in front, Preflight's CPU use in Help stays low; minimized, it doesn't redraw.
 
 ## 11. Privacy

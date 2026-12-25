@@ -186,24 +186,6 @@ impl Role {
             _ => Role::One,
         }
     }
-    // Only the Windows window uses this (the Linux window passes role names as text).
-    #[cfg_attr(not(windows), allow(dead_code))]
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Role::One => "one",
-            Role::Gaming => "gaming",
-            Role::Streaming => "streaming",
-        }
-    }
-    // Only the Windows window uses this.
-    #[cfg_attr(not(windows), allow(dead_code))]
-    pub fn label(self) -> &'static str {
-        match self {
-            Role::One => "One PC for everything",
-            Role::Gaming => "Gaming PC (OBS runs on another PC)",
-            Role::Streaming => "Streaming PC (the game runs on another PC)",
-        }
-    }
 }
 
 /// Looks like a two-PC setup: OBS shows a capture card or NDI source in the

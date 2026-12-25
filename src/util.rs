@@ -39,11 +39,9 @@ static DIRS: OnceLock<Dirs> = OnceLock::new();
 
 /// The folder name on Linux, as in the other apps: ~/.config/stream-preflight,
 /// ~/.local/share/stream-preflight and ~/.local/state/stream-preflight.
-#[cfg(target_os = "linux")]
 pub const LINUX_FOLDER: &str = "stream-preflight";
 
 /// (settings, data, logs) folders.
-#[cfg(target_os = "linux")]
 fn base_folders() -> Option<(PathBuf, PathBuf, PathBuf)> {
     let b = directories::BaseDirs::new()?;
     let state = b
@@ -57,20 +55,8 @@ fn base_folders() -> Option<(PathBuf, PathBuf, PathBuf)> {
     ))
 }
 
-#[cfg(not(target_os = "linux"))]
-fn base_folders() -> Option<(PathBuf, PathBuf, PathBuf)> {
-    let p = directories::ProjectDirs::from("", "", "StreamPreflight")?;
-    let data = p.data_dir().to_path_buf();
-    Some((
-        p.config_dir().to_path_buf(),
-        data.clone(),
-        data.join("logs"),
-    ))
-}
-
 /// Folders used by beta.8 and older on Linux. After the move they're links to the
 /// new folders, so going back to an older version still finds your settings.
-#[cfg(target_os = "linux")]
 pub fn legacy_folders() -> Vec<(PathBuf, PathBuf)> {
     let Some((config, data, _)) = base_folders() else {
         return Vec::new();
@@ -84,11 +70,6 @@ pub fn legacy_folders() -> Vec<(PathBuf, PathBuf)> {
         v.push((b.data_dir().join(old), data.clone()));
     }
     v
-}
-
-#[cfg(not(target_os = "linux"))]
-pub fn legacy_folders() -> Vec<(PathBuf, PathBuf)> {
-    Vec::new()
 }
 
 /// Moves an old folder to its new place. With `link`, the old path becomes a
@@ -111,12 +92,9 @@ pub fn move_folder(from: &std::path::Path, to: &std::path::Path, link: bool) -> 
         }
         return true;
     }
-    #[cfg(unix)]
     if link {
         let _ = std::os::unix::fs::symlink(to, from);
     }
-    #[cfg(not(unix))]
-    let _ = link;
     true
 }
 
@@ -208,13 +186,10 @@ pub fn user_name() -> Option<String> {
 
 /// The PC's name, used for scrubbing.
 pub fn host_name() -> Option<String> {
-    #[cfg(unix)]
     let h = std::fs::read_to_string("/proc/sys/kernel/hostname")
         .or_else(|_| std::fs::read_to_string("/etc/hostname"))
         .ok()
         .map(|s| s.trim().to_string());
-    #[cfg(not(unix))]
-    let h = std::env::var("COMPUTERNAME").ok();
     h.filter(|s| !s.is_empty() && s != "localhost")
 }
 

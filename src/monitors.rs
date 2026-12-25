@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Connected monitors with their current and highest refresh rates.
-//! Linux: KDE's kscreen-doctor, then xrandr. Windows: display settings API.
+//! KDE's kscreen-doctor, then xrandr.
 
 use serde::Serialize;
 
@@ -42,7 +42,6 @@ pub fn detect() -> Vec<Monitor> {
     v
 }
 
-#[cfg(not(windows))]
 fn platform() -> Vec<Monitor> {
     let k = kscreen();
     if !k.is_empty() {
@@ -51,7 +50,6 @@ fn platform() -> Vec<Monitor> {
     xrandr()
 }
 
-#[cfg(not(windows))]
 fn kscreen() -> Vec<Monitor> {
     let Ok(o) = std::process::Command::new("kscreen-doctor")
         .arg("-j")
@@ -105,7 +103,6 @@ fn kscreen() -> Vec<Monitor> {
     out
 }
 
-#[cfg(not(windows))]
 fn xrandr() -> Vec<Monitor> {
     let Ok(o) = std::process::Command::new("xrandr").arg("--query").output() else {
         return Vec::new();
@@ -182,21 +179,6 @@ pub fn parse_xrandr(text: &str) -> Vec<Monitor> {
         m.max_hz = m.max_hz.max(m.current_hz);
     }
     out
-}
-
-#[cfg(windows)]
-fn platform() -> Vec<Monitor> {
-    crate::winsys::monitors()
-        .into_iter()
-        .map(|(name, w, h, cur, max, primary)| Monitor {
-            name,
-            width: w,
-            height: h,
-            current_hz: cur,
-            max_hz: max.max(cur),
-            primary,
-        })
-        .collect()
 }
 
 #[cfg(test)]

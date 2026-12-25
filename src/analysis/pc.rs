@@ -32,7 +32,6 @@ pub(super) fn audio(c: &Ctx, a: &mut Analysis, issues: &mut Vec<Issue>) {
         c.test.and_then(|t| t.desktop_db),
     );
     if o.connected && o.desktop_audio().is_empty() {
-        let linux = !cfg!(windows);
         let mut opts = vec![opt(
             "desktop",
             "Turn on Desktop Audio",
@@ -40,34 +39,21 @@ pub(super) fn audio(c: &Ctx, a: &mut Analysis, issues: &mut Vec<Issue>) {
             "Viewers hear the game (and everything else your PC plays)",
             "Discord and music are included too",
         )];
-        if linux {
-            opts.push(opt(
-                "app",
-                "Capture just the game (Application Audio Capture)",
-                "Install the obs-pipewire-audio-capture plugin, then Sources › + › Application Audio Capture (PipeWire) › pick the game",
-                "Only the game's sound, no Discord or music",
-                "A plugin to install",
-            ));
-        } else {
-            opts.push(opt(
-                "app",
-                "Capture just the game (Application Audio Capture)",
-                "OBS › Sources › + › Application Audio Capture › pick the game",
-                "Only the game's sound, no Discord or music",
-                "Pick the game again if its window changes",
-            ));
-        }
+        opts.push(opt(
+            "app",
+            "Capture just the game (Application Audio Capture)",
+            "Install the obs-pipewire-audio-capture plugin, then Sources › + › Application Audio Capture (PipeWire) › pick the game",
+            "Only the game's sound, no Discord or music",
+            "A plugin to install",
+        ));
+
         suggest(&mut opts, "desktop");
         issues.push(Issue {
             id: "no_game_audio".into(),
             priority: Priority::Medium,
             area: "Audio".into(),
             title: "OBS has no game audio source, so viewers won't hear your game.".into(),
-            why: if linux {
-                "Screen Capture (PipeWire) only captures the picture. Game sound needs its own audio source in OBS.".into()
-            } else {
-                "Your scene has no desktop or game audio source. Game sound needs its own audio source in OBS.".into()
-            },
+            why: "Screen Capture (PipeWire) only captures the picture. Game sound needs its own audio source in OBS.".into(),
             who: "Anyone who wants viewers to hear the game.".into(),
             learn: "OBS captures picture and sound separately. Desktop Audio sends everything your PC plays; an application capture sends one program.".into(),
             measured: false,
@@ -307,12 +293,7 @@ pub(super) fn scene(c: &Ctx, a: &mut Analysis, issues: &mut Vec<Issue>) {
         name: "OBS scene".into(),
         status: if display { Status::Warn } else { Status::Ok },
         label: if display {
-            (if cfg!(windows) {
-                "Privacy risk"
-            } else {
-                "Check capture"
-            })
-            .into()
+            "Check capture".into()
         } else {
             "Good".into()
         },
@@ -322,77 +303,45 @@ pub(super) fn scene(c: &Ctx, a: &mut Analysis, issues: &mut Vec<Issue>) {
             if o.sources.len() == 1 { "" } else { "s" }
         ),
         note: if display {
-            if cfg!(windows) {
-                "Display capture can show messages and notifications to viewers.".into()
-            } else {
-                "Screen capture may show your whole screen to viewers.".into()
-            }
+            "Screen capture may show your whole screen to viewers.".into()
         } else {
             "Scene sources look fine.".into()
         },
         measured: true,
     });
     if display {
-        let linux = cfg!(not(windows));
-        let mut opts = if linux {
-            vec![
-                opt(
-                    "pw_window",
-                    "Capture only the game window",
-                    "OBS › Sources › your Screen Capture (PipeWire) › Properties › Open Selector › pick the game's Window",
-                    "Only the game is shown",
-                    "Pick the window again if the game restarts",
-                ),
-                opt(
-                    "vkcapture",
-                    "Use the obs-vkcapture plugin (Game Capture for Linux)",
-                    "Install obs-vkcapture, then OBS › Sources › + › Game Capture, and launch the game with obs-gamecapture %command% in Steam's launch options",
-                    "Only the game is shown, with low overhead",
-                    "A plugin to install and a launch option per game",
-                ),
-                opt(
-                    "dnd",
-                    "Keep it, turn on Do Not Disturb",
-                    "KDE: system tray › Notifications › Do not disturb  ·  GNOME: top bar › Do Not Disturb",
-                    "Fewer surprises on stream",
-                    "Still shows anything you open, like Discord",
-                ),
-            ]
-        } else {
-            vec![
-                opt(
-                    "game_capture",
-                    "Use Game Capture (or Window Capture) instead",
-                    "OBS › Sources › + › Game Capture",
-                    "Only the game is shown",
-                    "Need to set it up once per game",
-                ),
-                opt(
-                    "dnd",
-                    "Keep Display Capture, turn on Do Not Disturb",
-                    "Windows › Settings › System › Notifications › Do not disturb",
-                    "Fewer surprises on stream",
-                    "Still shows anything you open, like Discord",
-                ),
-            ]
-        };
-        suggest(&mut opts, if linux { "pw_window" } else { "game_capture" });
+        let mut opts = vec![
+            opt(
+                "pw_window",
+                "Capture only the game window",
+                "OBS › Sources › your Screen Capture (PipeWire) › Properties › Open Selector › pick the game's Window",
+                "Only the game is shown",
+                "Pick the window again if the game restarts",
+            ),
+            opt(
+                "vkcapture",
+                "Use the obs-vkcapture plugin (Game Capture for Linux)",
+                "Install obs-vkcapture, then OBS › Sources › + › Game Capture, and launch the game with obs-gamecapture %command% in Steam's launch options",
+                "Only the game is shown, with low overhead",
+                "A plugin to install and a launch option per game",
+            ),
+            opt(
+                "dnd",
+                "Keep it, turn on Do Not Disturb",
+                "KDE: system tray › Notifications › Do not disturb  ·  GNOME: top bar › Do Not Disturb",
+                "Fewer surprises on stream",
+                "Still shows anything you open, like Discord",
+            ),
+        ];
+        suggest(&mut opts, "pw_window");
         issues.push(Issue {
             id: "display_capture".into(),
             priority: Priority::Medium,
             area: "Privacy".into(),
-            title: if linux { "Your scene may show your whole screen".into() } else { "Your whole screen is on stream".into() },
-            why: if linux {
-                "Your scene uses Screen Capture (PipeWire). If it was set to a whole screen rather than one window, Discord messages, notifications and any window you open will be visible to viewers. Preflight can't tell which one you picked.".into()
-            } else {
-                "Your current scene uses Display Capture, so Discord messages, notifications and any window you open will be visible to viewers.".into()
-            },
+            title: "Your scene may show your whole screen".into(),
+            why: "Your scene uses Screen Capture (PipeWire). If it was set to a whole screen rather than one window, Discord messages, notifications and any window you open will be visible to viewers. Preflight can't tell which one you picked.".into(),
             who: "Everyone capturing a whole screen for games.".into(),
-            learn: if linux {
-                "On Wayland, OBS captures through PipeWire, which can share a whole screen or a single window. Capturing just the game window (or using obs-vkcapture) keeps everything else private.".into()
-            } else {
-                "Game Capture only shows the game window, which is safer and often lighter on performance.".into()
-            },
+            learn: "On Wayland, OBS captures through PipeWire, which can share a whole screen or a single window. Capturing just the game window (or using obs-vkcapture) keeps everything else private.".into(),
             measured: true,
             options: opts,
         });

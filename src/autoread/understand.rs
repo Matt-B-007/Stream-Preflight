@@ -770,21 +770,6 @@ pub(super) fn discover(loc: &Located, steam_roots: &[PathBuf]) -> Discovery {
     let toks = tokens(loc, &engine);
     let mut search_roots = roots.clone();
     search_roots.extend(native_roots());
-    #[cfg(windows)]
-    for v in ["LOCALAPPDATA", "APPDATA"] {
-        if let Ok(p) = std::env::var(v) {
-            search_roots.push(PathBuf::from(&p));
-        }
-    }
-    #[cfg(windows)]
-    if let Ok(l) = std::env::var("LOCALAPPDATA") {
-        if let Ok(rd) = std::fs::read_dir(PathBuf::from(l).join("Packages")) {
-            for e in rd.flatten() {
-                search_roots.push(e.path().join("LocalCache/Local"));
-                search_roots.push(e.path().join("LocalCache/Roaming"));
-            }
-        }
-    }
     let mut candidates: Vec<PathBuf> = Vec::new();
     for folder in matching_folders(&search_roots, &toks) {
         let mut count = 0;

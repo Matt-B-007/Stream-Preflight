@@ -19,11 +19,6 @@ impl App {
             self.tray_tried = true;
             crate::instance::serve(ctx.waker());
             self.tray = crate::tray::Tray::start(ctx.waker());
-            if let Some(t) = &mut self.tray
-                && self.win_hwnd != 0
-            {
-                t.set_window(self.win_hwnd);
-            }
         }
         // Commands from the tray menu.
         let cmds: Vec<crate::tray::TrayCmd> = self
@@ -61,7 +56,7 @@ impl App {
         {
             self.hide_to_tray(ctx);
         }
-        // Windows started with --tray (at login): go straight to the tray.
+        // Started with --tray: go straight to the tray.
         if self.start_hidden && self.tray.is_some() {
             self.start_hidden = false;
             self.hide_to_tray(ctx);
@@ -173,7 +168,7 @@ impl App {
     /// Wayland: a window can't hide itself, so close it and let a small
     /// tray-only Preflight keep watching OBS (unless a test is running).
     pub(super) fn hand_over_to_tray(&mut self, ctx: &Ctx) -> bool {
-        if self.test_handle.is_some() || self.tray.is_none() || !cfg!(target_os = "linux") {
+        if self.test_handle.is_some() || self.tray.is_none() {
             return false;
         }
         self.st.save();
@@ -198,12 +193,10 @@ impl App {
             ctx.send(WinCmd::Minimize);
             return;
         };
-        if !t.show_window(false) {
-            if self.can_hide {
-                ctx.send(WinCmd::Hide);
-            } else {
-                ctx.send(WinCmd::Minimize);
-            }
+        if self.can_hide {
+            ctx.send(WinCmd::Hide);
+        } else {
+            ctx.send(WinCmd::Minimize);
         }
         self.hidden = true;
 
@@ -220,16 +213,9 @@ impl App {
     }
 
     pub(super) fn show_from_tray(&mut self, ctx: &Ctx) {
-        let native = self
-            .tray
-            .as_ref()
-            .map(|t| t.show_window(true))
-            .unwrap_or(false);
-        if !native {
-            ctx.send(WinCmd::Show);
-            ctx.send(WinCmd::Show);
-            ctx.send(WinCmd::Raise);
-        }
+        ctx.send(WinCmd::Show);
+        ctx.send(WinCmd::Show);
+        ctx.send(WinCmd::Raise);
         self.hidden = false;
 
         ctx.request_repaint();

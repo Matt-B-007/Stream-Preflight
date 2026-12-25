@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The colours and fonts of the flight-deck look, for the Linux window (QML)
-//! and for the self-test's contrast check. The same values as theme.rs, which
-//! the Windows window still uses.
+//! The colours and fonts of the flight-deck look, for the window (QML) and
+//! for the self-test's contrast check.
 
 /// One theme's colours, as 0xRRGGBB.
 #[derive(Clone, Copy, Debug)]

@@ -2,11 +2,7 @@
 //! User settings. Stored as JSON with a format version so later updates
 //! can migrate them without losing anything.
 
-#[cfg(windows)]
-pub use crate::theme::ThemeChoice;
-
 /// Dark, light, or follow the desktop (the default).
-#[cfg(not(windows))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, Default)]
 pub enum ThemeChoice {
     #[default]
@@ -442,10 +438,8 @@ impl Settings {
 // ---------------------------------------------------------------------------
 // Secret storage for the OBS WebSocket password.
 //
-// Windows: encrypted with the Windows Data Protection API (only this
-// Windows account can decrypt it).
-// Linux (test build): a private file readable only by this user. Keyring
-// (Secret Service) support is planned for a later test build.
+// A private file readable only by this user. Keyring (Secret Service)
+// support is planned for a later build.
 
 fn secret_path() -> PathBuf {
     crate::util::dirs().config.join("obs-secret.bin")
@@ -572,30 +566,16 @@ pub fn forget_pair_secret() {
     let _ = std::fs::remove_file(pair_path());
 }
 
-#[cfg(unix)]
 fn restrict_permissions(p: &std::path::Path) {
     use std::os::unix::fs::PermissionsExt;
     let _ = std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o600));
 }
-#[cfg(not(unix))]
-fn restrict_permissions(_p: &std::path::Path) {}
 
-#[cfg(not(windows))]
 fn protect(b: &[u8]) -> Option<Vec<u8>> {
     Some(b.to_vec())
 }
-#[cfg(not(windows))]
 fn unprotect(b: &[u8]) -> Option<Vec<u8>> {
     Some(b.to_vec())
-}
-
-#[cfg(windows)]
-fn protect(b: &[u8]) -> Option<Vec<u8>> {
-    crate::winsys::protect(b)
-}
-#[cfg(windows)]
-fn unprotect(b: &[u8]) -> Option<Vec<u8>> {
-    crate::winsys::unprotect(b)
 }
 
 #[cfg(test)]

@@ -93,14 +93,11 @@ pub(super) fn matches(query: &str) -> Vec<(&'static str, Cmd)> {
 
 /// What's new, in plain words (the changelog has the technical details).
 pub(super) const WHATS_NEW_SUMMARY: &str =
-    "A simpler layout: five pages, one main button, and Fixes that moves on by itself.";
-pub(super) const WHATS_NEW: [&str; 7] = [
-    "Five pages on the rail: Deck, Test, Fixes, Live and History. Setup is now Details, one click from the Deck.",
-    "Fixes moves on by itself when it sees the change in OBS, and ends back on the Deck when you're done.",
-    "The Ready page is gone: the Deck says when you're ready, with a last look before you go live.",
-    "Details: every setting in one list you can search, with your games, saved setups and last test beside it.",
-    "One problem line in the same place on every page, for example when OBS can't be reached.",
-    "Settings has six tabs: General, Look, OBS & PCs, Notifications & tray, Privacy & data, and About.",
+    "Stream Preflight is now made for CachyOS only. Nothing you see has changed.";
+pub(super) const WHATS_NEW: [&str; 4] = [
+    "Stream Preflight is made for CachyOS now: the Windows version and its code are gone.",
+    "Nothing you see or do has changed since beta.17.",
+    "Install and update it from the AUR (stream-preflight-bin).",
     "Please report anything that looks wrong or doesn't work: Help › Send a report.",
 ];
 
