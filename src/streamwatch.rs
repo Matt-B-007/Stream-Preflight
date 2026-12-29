@@ -643,6 +643,8 @@ pub struct Advice {
     pub title: String,
     pub why: String,
     pub menu: String,
+    /// For "lower your bitrate": the bitrate that would have fitted.
+    pub kbps: Option<u32>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -965,6 +967,7 @@ pub fn summarize(l: &StreamLog) -> PostFlight {
             title: format!("Lower your bitrate to about {lower} kbps"),
             why: format!("Your internet dropped {}.{managed} A lower bitrate leaves headroom for dips. Also pause cloud backups and downloads while live, and use a cable instead of Wi-Fi if you can.", frac_text(p.net_frac)),
             menu: "OBS › Settings › Output › Video Bitrate".into(),
+            kbps: Some(lower),
         });
     }
     if p.enc_frac > 0.005 {
@@ -980,6 +983,7 @@ pub fn summarize(l: &StreamLog) -> PostFlight {
                 format!("The encoder skipped {}. Use your GPU encoder (NVENC, AMF or Quick Sync), pick a faster preset, or cap your game's FPS.", frac_text(p.enc_frac))
             },
             menu: "OBS › Settings › Output › Encoder / Preset".into(),
+            kbps: None,
         });
     }
     if p.render_frac > 0.005 {
@@ -991,6 +995,7 @@ pub fn summarize(l: &StreamLog) -> PostFlight {
             title: "Free up your GPU for OBS".into(),
             why: format!("OBS couldn't draw {} because the game used the whole GPU.{gpu} Cap your game's FPS, or turn on DLSS or FSR.", frac_text(p.render_frac)),
             menu: "In your game's graphics settings".into(),
+            kbps: None,
         });
     }
     if p.gpu_temp_max.map(|t| t >= 87.0).unwrap_or(false) {
@@ -998,6 +1003,7 @@ pub fn summarize(l: &StreamLog) -> PostFlight {
             title: "Bring your GPU temperature down".into(),
             why: format!("It peaked at {:.0}°C. Cap your FPS, check the fans, and give the case more airflow.", p.gpu_temp_max.unwrap_or(0.0)),
             menu: "Your PC and game settings".into(),
+            kbps: None,
         });
     }
     p

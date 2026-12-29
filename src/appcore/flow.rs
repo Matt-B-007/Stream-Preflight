@@ -57,11 +57,11 @@ pub(super) const COMMANDS: [(&str, Cmd); 20] = [
         Cmd::Settings(settings::TAB_OBS),
     ),
     (
-        "Settings › Notifications and tray",
+        "Settings › Notifications & tray",
         Cmd::Settings(settings::TAB_TRAY),
     ),
     (
-        "Settings › Privacy and data",
+        "Settings › Privacy & data",
         Cmd::Settings(settings::TAB_PRIVACY),
     ),
     (
@@ -92,13 +92,15 @@ pub(super) fn matches(query: &str) -> Vec<(&'static str, Cmd)> {
 }
 
 /// What's new, in plain words (the changelog has the technical details).
-pub(super) const WHATS_NEW_SUMMARY: &str =
-    "Stream Preflight is now made for CachyOS only. Nothing you see has changed.";
-pub(super) const WHATS_NEW: [&str; 4] = [
-    "Stream Preflight is made for CachyOS now: the Windows version and its code are gone.",
-    "Nothing you see or do has changed since beta.17.",
-    "Install and update it from the AUR (stream-preflight-bin).",
-    "Please report anything that looks wrong or doesn't work: Help › Send a report.",
+pub(super) const WHATS_NEW_SUMMARY: &str = "A calmer flow: one thing at a time.";
+pub(super) const WHATS_NEW: [&str; 7] = [
+    "Fixes: the headline is the change to make, and every fix in the round is listed beside it.",
+    "Later moves on to the next fix. Don't suggest again hides one for good; Details can bring it back.",
+    "Live says whether you're ready and shows your last stream, before you start streaming.",
+    "First time here: the Deck shows two steps and nothing else until they're done.",
+    "Test: the steps say it all, so the tip above them is gone.",
+    "Ready to go live now always means you've run a test too.",
+    "Please report anything that looks wrong or doesn't work: Help › Report a problem.",
 ];
 
 /// The tour: 5 short steps.
@@ -128,18 +130,18 @@ pub(super) const TOUR: [(&str, &str); 5] = [
 impl App {
     pub(super) fn run_cmd(&mut self, c: Cmd) {
         match c {
-            Cmd::Home => self.go(Screen::Home),
+            Cmd::Home => self.go(Screen::Deck),
             Cmd::Test | Cmd::Fixes => {
                 self.tree_pf_open = true;
-                if self.screen != Screen::Preflight {
-                    self.go(Screen::Preflight);
+                if self.screen != Screen::TestAndFixes {
+                    self.go(Screen::TestAndFixes);
                 }
                 self.returning = false;
                 self.set_step(if c == Cmd::Test { 2 } else { 3 });
             }
-            Cmd::Live => self.go(Screen::InFlight),
-            Cmd::History => self.go(Screen::PostFlight),
-            Cmd::Details => self.go(Screen::Results),
+            Cmd::Live => self.go(Screen::Live),
+            Cmd::History => self.go(Screen::History),
+            Cmd::Details => self.go(Screen::Details),
             Cmd::Settings(t) => {
                 self.settings_tab = t;
                 self.go(Screen::Settings);
@@ -161,7 +163,7 @@ impl App {
                     self.update_rx = Some(rx);
                 }
             }
-            Cmd::ConnectObs => self.home_act(HomeAct::ConnectObs),
+            Cmd::ConnectObs => self.go(Screen::GetStarted),
         }
     }
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Details (was Your setup): every setting Preflight read, what it thinks and
 // why, in one list you can search; beside it your games, saved setups, your
-// settings before Preflight, what you chose to keep, and the last test's numbers.
+// settings before Preflight, what isn't suggested again, and the last test's numbers.
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
@@ -46,7 +46,7 @@ ColumnLayout {
         }
         QQC2.TabBar {
             Repeater {
-                model: [["All " + dp.count("all"), "all"], ["To look at " + dp.count("look"), "look"], ["Kept " + dp.count("kept"), "kept"]]
+                model: [["All " + dp.count("all"), "all"], ["To look at " + dp.count("look"), "look"], ["Not suggested " + dp.count("kept"), "kept"]]
                 delegate: QQC2.TabButton {
                     required property var modelData
                     text: modelData[0]
@@ -98,7 +98,7 @@ ColumnLayout {
                 spacing: 2
                 Accessible.role: Accessible.StaticText
                 Accessible.name: modelData.setting + ": " + modelData.now + ". " + modelData.status
-                Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
+                Divider {}
                 RowLayout {
                     Layout.topMargin: 5
                     spacing: 12
@@ -204,24 +204,28 @@ ColumnLayout {
             Card {
                 visible: !!p.fleet
                 RowLayout {
-                    Body { text: "Your games"; strong: true; size: 16; color: Theme.text; Layout.fillWidth: true }
-                    Body { text: p.fleet?.sub ?? ""; size: 12; color: Theme.muted }
+                    Layout.fillWidth: true
+                    Body { text: "Your games"; strong: true; size: 15; color: Theme.text; Layout.fillWidth: true }
+                    Body { text: p.fleet?.sub ?? ""; size: 12; color: Theme.muted; wrapMode: Text.NoWrap }
                 }
                 Body { visible: !!p.fleet?.setup; text: p.fleet && p.fleet.setup ? p.fleet.setup : ""; Layout.fillWidth: true }
                 Body { visible: !!p.fleet?.warning; text: p.fleet && p.fleet.warning ? p.fleet.warning : ""; color: Theme.warn; Layout.fillWidth: true }
                 Repeater {
                     model: p.fleet?.games ?? []
-                    delegate: RowLayout {
+                    delegate: ColumnLayout {
                         required property var modelData
                         Layout.fillWidth: true
-                        Body { text: modelData.game; color: Theme.text; Layout.preferredWidth: 200 }
-                        Body { text: modelData.verdict; color: modelData.needs_room ? Theme.warn : Theme.success; Layout.preferredWidth: 160 }
-                        Body { text: modelData.line; monoFont: true; size: 12; color: Theme.muted; Layout.fillWidth: true }
+                        spacing: 1
+                        Divider {}
+                        Body { text: modelData.game; color: Theme.text; Layout.fillWidth: true; Layout.topMargin: 4 }
+                        Body { text: modelData.verdict; size: 13; color: modelData.needs_room ? Theme.warn : Theme.success; Layout.fillWidth: true }
+                        Body { text: modelData.line; size: 12; color: Theme.muted; Layout.fillWidth: true }
                     }
                 }
                 Body { visible: (p.fleet?.untested.length ?? 0) > 0; text: p.fleet ? "Not tested yet: " + p.fleet.untested.join(", ") : ""; size: 12; color: Theme.muted; Layout.fillWidth: true }
             }
 
+            PeerCard { peer: p.peer ?? null }
             Card {
                 visible: (p.games ?? []).length > 0
                 Body { text: "Where Preflight looked"; strong: true; size: 15; color: Theme.text }
@@ -259,7 +263,7 @@ ColumnLayout {
             }
             Card {
                 visible: (p.kept ?? []).length > 0
-                Body { text: "You chose to keep"; strong: true; size: 15; color: Theme.text }
+                Body { text: "Not suggested again"; strong: true; size: 15; color: Theme.text }
                 Repeater {
                     model: p.kept ?? []
                     delegate: ColumnLayout {

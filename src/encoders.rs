@@ -64,9 +64,8 @@ impl EncoderInfo {
                 })
                 .collect();
             return format!(
-                "In use: {} encode{}: {}",
-                self.sessions.len(),
-                if self.sessions.len() == 1 { "" } else { "s" },
+                "In use: {}: {}",
+                crate::util::count(self.sessions.len(), "encode"),
                 list.join(", ")
             );
         }

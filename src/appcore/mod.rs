@@ -19,28 +19,34 @@ use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
 
 mod act;
+pub mod checkup;
 mod connect;
+mod deck;
+mod details;
+mod dialogs;
 mod fixes;
 mod flow;
+mod games_shown;
+mod get_started;
 mod help;
 mod history_page;
-mod home;
+mod jobs;
 mod live;
 mod pcs;
-mod preflight;
-mod results;
+mod report_box;
 mod settings;
-mod setup;
 mod shell;
 mod snap;
-mod snap2;
 mod state;
 mod test;
 mod tray;
 mod undo;
 mod widgets;
 
-use self::home::*;
+use self::deck::*;
+use self::fixes::*;
+use self::jobs::*;
+use self::snap::*;
 use self::state::*;
 use self::widgets::*;
 
@@ -77,22 +83,24 @@ struct Compare {
 /// How many past streams History lets you open (the newest ones).
 const OPEN_STREAMS: usize = 20;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum SetupPage {
-    ConnectObs,
-    HowYouStream,
-}
+/// `App::step`: where the round of test and fixes is.
+const STEP_TEST: u8 = 2;
+const STEP_FIXES: u8 = 3;
+/// Nothing left to fix: the Deck.
+const STEP_DONE: u8 = 4;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Screen {
     /// The overview: Get started, then one plain answer and the latest results.
-    Home,
-    Setup,
-    Preflight,
-    Results,
-    PostFlight,
+    Deck,
+    /// Connect OBS.
+    GetStarted,
+    /// Test and Fixes share one round: `step` says which of them is open.
+    TestAndFixes,
+    Details,
+    History,
     /// While you're live.
-    InFlight,
+    Live,
     Settings,
     Help,
 }
@@ -167,7 +175,7 @@ pub struct App {
     command_query: String,
     fleet: crate::fleet::Fleet,
     /// Every video encoder on the PC and who's using it (refreshed while
-    /// Your setup or a test is on screen).
+    /// Details or a test is on screen).
     encoders: Vec<crate::encoders::EncoderInfo>,
     enc_watch: Option<crate::encoders::Watcher>,
     enc_next: f64,
@@ -179,7 +187,6 @@ pub struct App {
     password: String,
     screen: Screen,
     /// Which Get started page the Setup screen shows.
-    setup_page: SetupPage,
     /// When to check a just-typed password (a moment after the last key).
     connect_at: Option<f64>,
     /// "Test done · stop recording" has been sent for this test.
@@ -189,13 +196,12 @@ pub struct App {
     live_alert_at: f64,
     /// Whether a program called "obs" is running, and when that was looked up.
     obs_proc: Option<(f64, bool)>,
-    /// Settings › Privacy folder sizes, and when they were read.
+    /// Settings › Privacy & data: folder sizes, and when they were read.
     storage_sizes: Option<(f64, Vec<(usize, u64)>)>,
     /// Games with saved results, refreshed by recompute.
     saved_list: Vec<String>,
     /// Each saved game's test and its file time, so recompute only re-reads changed files.
     game_tests: std::collections::HashMap<String, (std::time::SystemTime, TestResult)>,
-    home_games_open: bool,
     step: u8,
     hw: Option<HardwareInfo>,
     monitors: Vec<Monitor>,
@@ -215,7 +221,7 @@ pub struct App {
     last_scan: Option<i64>,
     poll: Option<PollJob>,
     /// The thread polls run on (started with the first poll).
-    poll_worker: Option<std::sync::mpsc::Sender<state::SysJob>>,
+    poll_worker: Option<std::sync::mpsc::Sender<SysJob>>,
     poll_next: f64,
     // Fix step
     fix_queue: Vec<Issue>,
@@ -235,7 +241,6 @@ pub struct App {
     prev_test: Option<(TestResult, u8)>,
     compare: Option<Compare>,
     tree_pf_open: bool,
-    show_all_fixes: bool,
 
     settings_tab: u8,
     pairing: Option<crate::pairing::Pairing>,
@@ -271,17 +276,15 @@ pub struct App {
     queued_fix_action: Option<String>,
     go_ready: bool,
     help_open: Option<usize>,
-    pending_act: Option<NextAct>,
     /// The "Uninstall Stream Preflight?" dialog.
     /// The next test is a 1-minute quick re-test (Check my changes).
     quick_next: bool,
-    /// Game whose "keep as is" choices are loaded in st.kept_issues.
+    /// Game whose "Don't suggest again" choices are loaded in st.kept_issues.
     kept_game: Option<String>,
     /// The user chose to keep showing the old game's results while this game runs.
     switch_dismissed: Option<String>,
     /// Selected answer for "About what FPS do you get?" while editing.
     fps_ask_open: bool,
-    show_other_fixes: bool,
     baseline_findings: BTreeSet<String>,
     baseline_mic_db: Option<f32>,
     baseline_obs: Option<ObsSnapshot>,
@@ -314,7 +317,7 @@ pub struct App {
     // Viewer preview
     preview: Option<crate::preview::Preview>,
     preview_rx: Option<Receiver<crate::preview::Preview>>,
-    // Post-flight
+    // Streams
     watch: Option<crate::streamwatch::WatchHandle>,
     live: Option<crate::streamwatch::LiveStatus>,
     /// What the last poll compared (running games, settings file times), and when
@@ -323,6 +326,16 @@ pub struct App {
     poll_full_at: f64,
     /// Preflight's own use (share of all CPU, MB), measured only while Help is open.
     own_usage: Option<(f32, f32)>,
+    /// The stream watcher disagrees about OBS being there, since when.
+    obs_differs_since: Option<f64>,
+    /// Self-checks for bug reports (checkup.rs).
+    lint_next: f64,
+    lint_seen: std::collections::HashSet<String>,
+    problem_shown: String,
+    obs_shown: Option<bool>,
+    passes: u64,
+    passes_slow: u64,
+    pass_max_ms: u128,
     own_sys: Option<sysinfo::System>,
     own_next: f64,
     /// "Your stream ended" banner: its text and colour, until it's dismissed.
@@ -439,6 +452,7 @@ impl App {
         let t = ctx.time();
         self.connect_tick(ctx, t);
         self.tray_logic(ctx);
+        self.obs_changed_tick(ctx, t);
         let t_now = ctx.time();
         self.track_readings(t_now);
         self.poll_also(ctx, t_now);
@@ -451,12 +465,13 @@ impl App {
         self.pair_logic(ctx, t_now);
         // Fixes moves on by itself a moment after Preflight sees the change,
         // and ends on the Deck once nothing important is left.
-        if self.screen == Screen::Preflight
-            && self.step == 3
+        if self.screen == Screen::TestAndFixes
+            && self.step == STEP_FIXES
             && self.detected.is_some()
             && t_now - self.detected_at > 2.5
         {
-            self.act(ctx, "fix", "next");
+            crate::logger::step("[Fixes] moved on by itself: the change was seen");
+            self.fix_step(ctx, "next");
         }
         // Remember that OBS has been connected once: after that, losing it is
         // a problem worth showing on every page.
@@ -466,7 +481,7 @@ impl App {
         }
         let now = ctx.time();
         // Watch for a recording automatically while on step 2.
-        if self.screen == Screen::Preflight && self.step == 2 {
+        if self.screen == Screen::TestAndFixes && self.step == STEP_TEST {
             let need = self.test_handle.is_none()
                 && (self.test.is_none() || self.want_new_test)
                 && now >= self.watch_retry_at;
@@ -477,7 +492,7 @@ impl App {
         }
         // Light refresh on steps 2–4 so changes are noticed (not while minimized).
         let minimized = ctx.minimized();
-        // Encoder panel: refresh every 5 seconds on Your setup and during a test.
+        // Encoder panel: refresh every 5 seconds on Details and during a test.
         let measuring_now = self
             .test_handle
             .as_ref()
@@ -498,7 +513,7 @@ impl App {
         if !minimized
             && !self.enc_watch.as_ref().is_some_and(|w| w.busy())
             && now >= self.enc_next
-            && (self.screen == Screen::Results || measuring_now)
+            && (self.screen == Screen::Details || measuring_now)
             && let Some(hw) = self.hw.as_ref()
         {
             if self.enc_watch.is_none() {
@@ -517,7 +532,7 @@ impl App {
             .unwrap_or(false);
         if !minimized
             && self.live.is_none()
-            && ((self.screen == Screen::Preflight && self.step >= 2) || watching_change)
+            && ((self.screen == Screen::TestAndFixes && self.step >= STEP_TEST) || watching_change)
             && self
                 .test_handle
                 .as_ref()
@@ -537,7 +552,7 @@ impl App {
         } else if !minimized
             && !measuring_now
             && self.live.is_none()
-            && ((self.screen == Screen::Preflight && self.step >= 2) || watching_change)
+            && ((self.screen == Screen::TestAndFixes && self.step >= STEP_TEST) || watching_change)
         {
             // The next OBS and game check (none while measuring).
             let ms = ((self.poll_next - now).max(0.5) * 1000.0) as u64;
@@ -545,16 +560,32 @@ impl App {
         }
     }
 
+    /// OBS opened or closed while a page that doesn't re-read it is showing:
+    /// the stream watcher notices within seconds, so its word is a reason to
+    /// look again.
+    fn obs_changed_tick(&mut self, ctx: &Ctx, now: f64) {
+        let there = self
+            .watch
+            .as_ref()
+            .and_then(|w| w.state.lock().ok().map(|g| g.connected));
+        if !there.is_some_and(|on| on != self.obs_connected()) {
+            self.obs_differs_since = None;
+            return;
+        }
+        // Both sides need a moment at start and after a reconnect.
+        let since = *self.obs_differs_since.get_or_insert(now);
+        if now - since > 3.0 && self.poll.is_none() && self.scan.is_none() {
+            self.obs_differs_since = Some(now + 5.0);
+            self.start_poll(ctx);
+        }
+    }
+
     /// Every fix in this round is made, kept or optional-and-skipped, with
     /// no important one skipped.
     fn fixes_finished(&self) -> bool {
-        !self.fix_queue.is_empty()
-            && self.current_issue().is_none()
-            && !self.fix_queue.iter().any(|i| {
-                self.skipped.contains(&i.id)
-                    && !analysis::is_optional(i)
-                    && !self.fixed.contains(&i.id)
-            })
+        self.current_issue().is_none()
+            && !self.returning
+            && round_finished(&self.fix_queue, self.fix_idx, &self.fixed, &self.skipped)
     }
 
     pub fn on_exit(&mut self) {

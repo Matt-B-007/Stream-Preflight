@@ -123,7 +123,7 @@ pub(super) fn setup_view(c: &Ctx, a: &Analysis, issues: &[Issue]) -> SetupView {
                         format!("; your upload has about {:.0}x headroom", n.low_mbps / need)
                     });
                     (
-                        first(&["bitrate_network", "bitrate_platform"]),
+                        first(&["bitrate_network", "bitrate_past", "bitrate_platform"]),
                         format!("Fits {plat}{}", head.unwrap_or_default()),
                         "Too high for your connection or platform".into(),
                     )
@@ -381,7 +381,11 @@ pub(super) fn setup_view(c: &Ctx, a: &Analysis, issues: &[Issue]) -> SetupView {
                 let names: Vec<String> = read.iter().map(|f| short(f)).collect();
                 let total: usize = read.iter().map(|f| f.settings_count).sum();
                 if names.len() == 1 {
-                    format!("Read {total} settings from {}{saved}", names[0])
+                    format!(
+                        "Read {} from {}{saved}",
+                        crate::util::count(total, "setting"),
+                        names[0]
+                    )
                 } else {
                     format!(
                         "Read {total} settings from {} files ({}){saved}",
@@ -705,8 +709,8 @@ pub(super) fn setup_view(c: &Ctx, a: &Analysis, issues: &[Issue]) -> SetupView {
     v.summary = if important == 0 {
         if optional > 0 {
             format!(
-                "Everything important is set well. {optional} optional improvement{} below.",
-                if optional == 1 { "" } else { "s" }
+                "Everything important is set well. {} below.",
+                crate::util::count(optional, "optional improvement")
             )
         } else {
             "Everything is set well for a smooth stream and recording.".into()
@@ -730,9 +734,8 @@ pub(super) fn setup_view(c: &Ctx, a: &Analysis, issues: &[Issue]) -> SetupView {
             .collect();
         let more = important.saturating_sub(names.len());
         format!(
-            "To stream and record without stutter, change {} thing{}: {}{}.{}",
-            important,
-            if important == 1 { "" } else { "s" },
+            "To stream and record without stutter, change {}: {}{}.{}",
+            crate::util::count(important, "thing"),
             names.join("; "),
             if more > 0 {
                 format!("; and {more} more below")

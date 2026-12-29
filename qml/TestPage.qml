@@ -15,23 +15,6 @@ ColumnLayout {
     PreflightExtras {}
 
     // ---------------------------------------------------------------- start
-    Rectangle {
-        visible: !!(p.view === "start" && !!p.first_hint)
-        Layout.fillWidth: true
-        radius: 12
-        color: Theme.alpha(Theme.success, 0.08)
-        border.color: Theme.alpha(Theme.success, 0.4)
-        implicitHeight: fh.implicitHeight + 18
-        RowLayout {
-            id: fh
-            anchors.fill: parent
-            anchors.margins: 9
-            anchors.leftMargin: 14
-            Caps { text: "First time"; tint: Theme.success }
-            Body { text: "Start your game and get into real gameplay, then click Start Recording in OBS. Preflight does the rest."; color: Theme.text; Layout.fillWidth: true }
-            LinkButton { text: "Got it"; onClicked: Store.act("first_hint_ok") }
-        }
-    }
     GridLayout {
         visible: p.view === "start"
         Layout.fillWidth: true
@@ -41,9 +24,8 @@ ColumnLayout {
         HeroCard {
             Layout.alignment: Qt.AlignTop
             Layout.preferredWidth: 6
-            Caps { text: "Start a test"; tint: Theme.accent }
-            Body { text: "How do you want to test?"; titleFont: true; size: 26; color: Theme.text }
-            Body { text: p.quick ? "About 1 minute while you play. You can change this every time." : "About 2 minutes while you play. You can change this every time."; Layout.fillWidth: true }
+            Caps { text: "Test · about " + (p.quick ? "1 minute" : "2 minutes") + " while you play"; tint: Theme.accent }
+            Body { text: "What do you want to test?"; titleFont: true; size: 26; color: Theme.text }
             RowLayout {
                 Layout.topMargin: 6
                 Layout.fillWidth: true
@@ -54,7 +36,7 @@ ColumnLayout {
                     Layout.fillHeight: true
                     checked: !p.stream
                     text: "Record only"
-                    lead: "Private: nobody sees it."
+                    lead: "Nobody sees it."
                     desc: "Checks your game, the encoder and your PC. Doesn't test your upload."
                     onClicked: Store.act("mode", p.quick ? "quick" : "record")
                 }
@@ -91,18 +73,20 @@ ColumnLayout {
                 Flow {
                     Layout.fillWidth: true
                     spacing: 16
-                    QQC2.CheckBox { text: "Remember my choice"; checked: !!p.remember; onToggled: Store.act("remember", checked) }
-                    QQC2.CheckBox { text: "Quick check (1 minute, record only)"; checked: !!p.quick; onToggled: Store.act("quick", checked) }
-                    QQC2.CheckBox { text: "Notify me when it's done"; checked: !!p.notify; onToggled: Store.act("notify", checked) }
-                    QQC2.CheckBox { text: "Play a sound too"; checked: !!p.sound; onToggled: Store.act("sound", checked) }
+                    TickBox { text: "Remember my choice"; checked: !!p.remember; onToggled: Store.act("remember", checked) }
+                    TickBox { text: "Quick check (1 minute, record only)"; checked: !!p.quick; onToggled: Store.act("quick", checked) }
+                    TickBox { text: "Notify me when it's done"; checked: !!p.notify; onToggled: Store.act("notify", checked) }
+                    TickBox { text: "Play a sound too"; checked: !!p.sound; onToggled: Store.act("sound", checked) }
                 }
             }
-            Body { text: "Then, in OBS"; strong: true; size: 15; color: Theme.text; Layout.topMargin: 6 }
+            Body { text: "It starts by itself when these are done"; strong: true; size: 16; color: Theme.text; Layout.topMargin: 6 }
             Repeater {
                 model: p.rows || []
                 delegate: TickRow {
                     required property var modelData
+                    required property int index
                     d: modelData
+                    n: index + 1
                     onClicked: (a) => {
                         if (a === "bw_copy") { copier.text = "?bandwidthtest=true"; copier.selectAll(); copier.copy(); Store.act("bw_copied") }
                         else if (a === "mode_stream") Store.act("mode", "stream")
@@ -132,8 +116,9 @@ ColumnLayout {
                 model: p.quick_notes || []
                 delegate: Body { required property var modelData; text: modelData.text; size: 12; color: Theme.tone(modelData.tone); Layout.fillWidth: true }
             }
-            SoftButton {
+            LinkButton {
                 text: "Test without OBS"
+                tint: Theme.textSoft
                 QQC2.ToolTip.visible: hovered
                 QQC2.ToolTip.text: "Measures your PC for 2 minutes, without OBS"
                 onClicked: Store.act("system_test")
@@ -149,7 +134,7 @@ ColumnLayout {
                     size: 12; color: Theme.muted
                 }
             }
-            Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
+            Divider {}
             Body { visible: (p.also || []).length === 0; text: "Nothing that usually affects a stream."; Layout.fillWidth: true }
             Repeater {
                 model: p.also || []
@@ -166,7 +151,7 @@ ColumnLayout {
                         Body { text: modelData.status; monoFont: true; size: 12; color: modelData.check ? Theme.warn : Theme.success }
                     }
                     Body { visible: modelData.why.length > 0; text: modelData.why; size: 13; Layout.fillWidth: true; Layout.leftMargin: 18 }
-                    Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border; Layout.topMargin: 6 }
+                    Divider { Layout.topMargin: 6 }
                 }
             }
             Body { text: "Keep open what you'll have open while you stream: the test is more accurate that way. Preflight reads program names only, never window titles."; size: 12; color: Theme.muted; Layout.fillWidth: true }
@@ -236,7 +221,7 @@ ColumnLayout {
                 delegate: ColumnLayout {
                     required property var modelData
                     Layout.fillWidth: true
-                    Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
+                    Divider {}
                     CheckLine { done: modelData.done; text: modelData.text; Layout.fillWidth: true; Layout.topMargin: 6; Layout.bottomMargin: 4 }
                 }
             }
@@ -278,7 +263,7 @@ ColumnLayout {
                 Layout.alignment: Qt.AlignVCenter
                 spacing: 6
                 GlowButton { Layout.alignment: Qt.AlignRight; text: p.primary ? p.primary[0] : ""; onClicked: Store.act(p.primary[1]) }
-                SoftButton { Layout.alignment: Qt.AlignRight; text: p.secondary ? p.secondary[0] : ""; onClicked: Store.act(p.secondary[1]) }
+                LinkButton { Layout.alignment: Qt.AlignRight; text: p.secondary ? p.secondary[0] : ""; tint: Theme.textSoft; onClicked: Store.act(p.secondary[1]) }
             }
         }
     }
@@ -295,7 +280,7 @@ ColumnLayout {
                 spacing: 2
                 Accessible.role: Accessible.StaticText
                 Accessible.name: "Check: " + modelData.title + ". " + (modelData.fix || modelData.body)
-                Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
+                Divider {}
                 RowLayout {
                     Layout.topMargin: 6
                     spacing: 12

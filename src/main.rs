@@ -15,7 +15,6 @@ mod games;
 mod gui;
 mod hardware;
 mod history;
-mod install;
 mod instance;
 mod livetest;
 mod logger;

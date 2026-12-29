@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Pop-ups: the test-recording reminder, Send a report, What's new, keyboard
+// Pop-ups: the test-recording reminder, Report a problem, What's new, keyboard
 // shortcuts, the tour and the command search (Ctrl+K).
 import QtQuick
 import QtQuick.Controls as QQC2
@@ -82,7 +82,7 @@ Item {
             onEditingFinished: if (rep.r && text !== rep.r.note) Store.act("report_note", text)
         }
         Body { text: "Details that will be included"; strong: true; color: Theme.text }
-        Body { text: "Your PC, OBS settings (no stream key, no scene or source names), game settings files and recent activity. User names, home folders, Steam IDs and addresses are already removed."; size: 12; color: Theme.muted; Layout.fillWidth: true }
+        Body { text: "Your PC, OBS settings (no stream key, no scene or source names), game settings files, recent activity, and the last buttons you clicked (never what you typed). User names, home folders, Steam IDs and addresses are already removed."; size: 12; color: Theme.muted; Layout.fillWidth: true }
         QQC2.ScrollView {
             Layout.fillWidth: true
             Layout.preferredHeight: 200

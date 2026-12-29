@@ -12,7 +12,7 @@ use ureq::unversioned::transport::{DefaultConnector, NextTimeout};
 /// Public DNS-over-HTTPS services, by address so they need no lookup themselves.
 const SERVERS: [&str; 2] = ["https://1.1.1.1/dns-query", "https://8.8.8.8/resolve"];
 
-/// Settings › Updates › "If DNS fails, ask a public DNS service". On by default.
+/// Settings › Privacy & data › "If DNS fails, ask a public DNS service". On by default.
 pub static ENABLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
 type Lookup = fn(&str) -> Result<Vec<IpAddr>, String>;

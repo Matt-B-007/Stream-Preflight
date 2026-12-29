@@ -52,7 +52,7 @@ With no option, opens the Stream Preflight window.
   --version              Print the version
   --self-test [--quick]  Check that the program and its files are in order
   --report               Save a bug report and print where it is
-  --uninstall            Remove a copy installed by the old one-line installer; asks first
+  --uninstall            Remove a copy that pacman didn't install; asks first
       --delete-settings  ...and remove settings, history and logs too
       --yes              ...without asking
   --tray                 Start in the tray, without a window

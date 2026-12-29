@@ -8,6 +8,7 @@ impl App {
     /// One action from the window.
     pub fn act(&mut self, ctx: &Ctx, name: &str, arg: &str) {
         let on = arg == "true" || arg == "on" || arg == "1";
+        self.note_step(name, arg);
         match name {
             // ---- Getting around
             "nav" => self.nav(arg),
@@ -38,14 +39,21 @@ impl App {
                 }
             }
             // ---- Deck and Get started
-            "fixes" => self.do_act(ctx, NextAct::Step(3)),
-            "setup" => self.go(Screen::Results),
+            "fixes" => self.do_act(ctx, NextAct::Step(STEP_FIXES)),
+            "setup" => self.go(Screen::Details),
             "arm_test" => self.do_act(ctx, NextAct::ArmTest),
-            "ready" => self.do_act(ctx, NextAct::Step(4)),
-            "pick_style" => self.home_act(HomeAct::PickStyle),
-            "connect_obs" => self.home_act(HomeAct::ConnectObs),
-            "games" => self.home_act(HomeAct::Games),
-            "first_test" => self.do_act(ctx, NextAct::Step(2)),
+            "quick_test" => {
+                self.quick_next = true;
+                self.do_act(ctx, NextAct::ArmTest);
+            }
+            "ready" => self.do_act(ctx, NextAct::Step(STEP_DONE)),
+            "connect_obs" => self.go(Screen::GetStarted),
+            // Get started's one button: how you stream is chosen, now the test.
+            "style_done" => {
+                self.st.hints_seen.push("picked_style".into());
+                self.st.save();
+                self.do_act(ctx, NextAct::Step(STEP_TEST));
+            }
             "hide_getstarted" => {
                 self.st.hints_seen.push("getstarted_hidden".into());
                 self.st.save();
@@ -57,16 +65,11 @@ impl App {
                 {
                     crate::config::save_secret(&self.password);
                 }
-                if self.setup_page == SetupPage::HowYouStream
-                    && !self.st.hints_seen.iter().any(|h| h == "picked_style")
-                {
-                    self.st.hints_seen.push("picked_style".into());
-                }
                 self.st.save();
-                self.screen = Screen::Home;
+                self.screen = Screen::Deck;
                 self.start_poll(ctx);
             }
-            "get_started_back" => self.screen = Screen::Home,
+            "get_started_back" => self.screen = Screen::Deck,
             "default_style" => {
                 if let Some(s) = parse_style(arg) {
                     self.st.apply_style(s);
@@ -169,11 +172,7 @@ impl App {
                 self.watch_retry_at = 0.0;
             }
             "check_changes" => self.check_changes(ctx),
-            "first_hint_ok" => {
-                self.st.hints_seen.push("first_test".into());
-                self.st.save();
-            }
-            "see_preview" => self.go(Screen::Results),
+            "see_preview" => self.go(Screen::Details),
             "preview_open" => {
                 if let Some(p) = self.test.as_ref().and_then(|t| t.recording_path.clone()) {
                     crate::preview::open_in_player(&p);
@@ -246,7 +245,7 @@ impl App {
             "stream_see" => {
                 self.stream_notice = None;
                 self.stream_sel = 0;
-                self.go(Screen::PostFlight);
+                self.go(Screen::History);
             }
             "stream_dismiss" => self.stream_notice = None,
             "crash_report" => {
@@ -257,18 +256,7 @@ impl App {
             "toast_undo" => self.run_undo(ctx),
             "toast_close" => self.finish_toast(),
             // ---- Fixes
-            "fix" => {
-                self.fix_act(ctx, arg);
-                // The last one done and nothing important skipped: back to the Deck.
-                if self.screen == Screen::Preflight
-                    && self.step == 3
-                    && arg != "report"
-                    && self.fixes_finished()
-                {
-                    self.set_step(4);
-                }
-            }
-            "toggle_fix_list" => self.show_all_fixes = !self.show_all_fixes,
+            "fix" => self.fix_step(ctx, arg),
             // ---- Ready to go live
             "ack" => {
                 if !self.st.go_kept.iter().any(|x| x == arg) {
@@ -296,8 +284,8 @@ impl App {
                 self.fix_idx = self.fix_queue.iter().position(|i| i.id == arg).unwrap_or(0);
                 self.optional_ok = true;
                 self.detected = None;
-                self.go(Screen::Preflight);
-                self.step = 3;
+                self.go(Screen::TestAndFixes);
+                self.step = STEP_FIXES;
             }
             "unkeep" => {
                 self.st.kept_issues.retain(|k| k != arg);
@@ -428,10 +416,10 @@ impl App {
                     self.quick_next = false;
                     self.watch_retry_at = 0.0;
                     self.returning = false;
-                    if self.screen != Screen::Preflight {
-                        self.go(Screen::Preflight);
+                    if self.screen != Screen::TestAndFixes {
+                        self.go(Screen::TestAndFixes);
                     }
-                    self.set_step(2);
+                    self.set_step(STEP_TEST);
                 }
             }
             "switch_show" => {
@@ -455,7 +443,7 @@ impl App {
             }
             "quick_recheck" => {
                 self.returning = false;
-                self.step = 2;
+                self.step = STEP_TEST;
                 self.start_scan(ctx.clone(), true);
             }
             "update_skip" => {
@@ -548,7 +536,7 @@ impl App {
                     && r.saved.is_some()
                 {
                     r.github_confirm = false;
-                    let url = super::help::issue_url(&r.summary);
+                    let url = super::report_box::issue_url(&r.summary);
                     crate::util::run_and_forget(std::process::Command::new("xdg-open").arg(url));
                 }
             }
@@ -590,21 +578,21 @@ impl App {
 
     fn nav(&mut self, to: &str) {
         match to {
-            "deck" => self.go(Screen::Home),
+            "deck" => self.go(Screen::Deck),
             "test" | "fixes" => {
                 self.tree_pf_open = true;
-                if self.screen != Screen::Preflight {
-                    self.go(Screen::Preflight);
+                if self.screen != Screen::TestAndFixes {
+                    self.go(Screen::TestAndFixes);
                 }
                 self.returning = false;
                 self.set_step(if to == "test" { 2 } else { 3 });
             }
-            "live" => self.go(Screen::InFlight),
+            "live" => self.go(Screen::Live),
             "history" => {
                 self.stream_sel = 0;
-                self.go(Screen::PostFlight);
+                self.go(Screen::History);
             }
-            "setup" | "details" => self.go(Screen::Results),
+            "setup" | "details" => self.go(Screen::Details),
             "settings" => self.go(Screen::Settings),
             "help" => self.go(Screen::Help),
             _ => {}
@@ -664,262 +652,6 @@ impl App {
         self.recompute();
     }
 
-    /// "key=json" from Settings: any plain setting, with side effects for the
-    /// few that need them.
-    fn set_setting(&mut self, arg: &str) {
-        let Some((key, raw)) = arg.split_once('=') else {
-            return;
-        };
-        let val: serde_json::Value =
-            serde_json::from_str(raw).unwrap_or(serde_json::Value::String(raw.to_string()));
-        match key {
-            "detailed_log" => {
-                crate::logger::set_detailed(val.as_bool().unwrap_or(false));
-                return;
-            }
-            "multistream_how" => {
-                self.st.multistream_how = val.as_str().unwrap_or("").to_string();
-                self.st.save();
-                self.recompute();
-                return;
-            }
-            _ => {}
-        }
-        // A round trip through JSON sets any field by name.
-        let Ok(mut j) = serde_json::to_value(&self.st) else {
-            return;
-        };
-        if j.get(key).is_none() {
-            log::warn!("Unknown setting: {key}");
-            return;
-        }
-        j[key] = val;
-        match serde_json::from_value::<Settings>(j) {
-            Ok(st) => self.st = st,
-            Err(e) => {
-                log::warn!("Couldn't set {key}: {e}");
-                return;
-            }
-        }
-        match key {
-            "start_at_login" | "start_in_tray" => {
-                if let Err(e) =
-                    crate::desktop::set_autostart(self.st.start_at_login, self.st.start_in_tray)
-                {
-                    self.st.start_at_login = false;
-                    self.fail_banner =
-                        Some(format!("Couldn't set Preflight to start at login: {e}"));
-                }
-            }
-            "dns_fallback" => crate::doh::ENABLED
-                .store(self.st.dns_fallback, std::sync::atomic::Ordering::Relaxed),
-            "advanced_view" | "updates_beta" => self.st.updates_beta_set = true,
-            "obs_host" | "obs_port" => self.connect_soon(self.clock),
-            "obs_remember_password" => {
-                if !self.st.obs_remember_password {
-                    crate::config::forget_secret();
-                } else if !self.password.is_empty() && self.obs_connected() {
-                    crate::config::save_secret(&self.password);
-                }
-            }
-            _ => {}
-        }
-        self.st.save();
-        self.recompute();
-    }
-
-    fn fix_act(&mut self, ctx: &Ctx, a: &str) {
-        let cur = self.current_issue().cloned();
-        let advance = |app: &mut Self| {
-            app.detected = None;
-            app.show_other_fixes = false;
-            app.fix_idx += 1;
-            while app.fix_idx < app.fix_queue.len() {
-                let id = &app.fix_queue[app.fix_idx].id;
-                if app.fixed.contains(id) || app.st.kept_issues.contains(id) {
-                    app.fix_idx += 1;
-                } else {
-                    break;
-                }
-            }
-        };
-        match a {
-            "report" => {
-                if let Some(i) = &cur {
-                    self.open_report(format!("{}: \"{}\"", i.area, i.title));
-                }
-            }
-            "next" => self.do_act(ctx, NextAct::NextIssue),
-            "confirm_ok" => self.confirm = None,
-            "check" => self.check_changes(ctx),
-            "optional_ok" => self.optional_ok = true,
-            "fps_ask" => self.fps_ask_open = true,
-            "back_skipped" => {
-                if let Some(idx) = self
-                    .fix_queue
-                    .iter()
-                    .position(|q| self.skipped.contains(&q.id) && !self.fixed.contains(&q.id))
-                {
-                    let id = self.fix_queue[idx].id.clone();
-                    self.skipped.retain(|k| k != &id);
-                    self.fix_idx = idx;
-                    self.detected = None;
-                }
-            }
-            "skip_optional" => {
-                for i in &self.fix_queue[self.fix_idx.min(self.fix_queue.len())..] {
-                    self.skipped.push(i.id.clone());
-                }
-                self.fix_idx = self.fix_queue.len();
-                self.set_step(4);
-            }
-            "skip" => {
-                if let Some(i) = &cur {
-                    self.skipped.push(i.id.clone());
-                }
-                advance(self);
-            }
-            "keep" => {
-                if let Some(i) = &cur {
-                    if !self.st.kept_issues.contains(&i.id) {
-                        self.st.kept_issues.push(i.id.clone());
-                        self.st.save();
-                    }
-                    log::info!("User kept {} as it is", i.id);
-                    self.recompute();
-                }
-                advance(self);
-            }
-            "manual" => {
-                if let Some(i) = &cur {
-                    self.fixed.push(i.id.clone());
-                    log::info!("User marked {} as changed", i.id);
-                    let picked =
-                        self.picks.get(&i.id).cloned().or_else(|| {
-                            i.options.iter().find(|o| o.suggested).map(|o| o.id.clone())
-                        });
-                    // Game changes: watch the settings file to confirm they saved.
-                    if analysis::place_of(&i.id) == analysis::Place::Game {
-                        let changes: Vec<analysis::Change> = i
-                            .options
-                            .iter()
-                            .find(|o| Some(&o.id) == picked.as_ref())
-                            .map(|o| o.changes.clone())
-                            .unwrap_or_default();
-                        let in_game: Vec<analysis::Change> = changes
-                            .into_iter()
-                            .filter(|c| {
-                                !c.menu.starts_with("Steam ›")
-                                    && !c.menu.starts_with("Heroic")
-                                    && !c.menu.starts_with("Lutris")
-                                    && !c.menu.starts_with("Bottles")
-                                    && !c.menu.contains("NVIDIA app")
-                                    && !c.menu.contains("AMD Software")
-                                    && !c.menu.contains("Intel Graphics")
-                            })
-                            .collect();
-                        if let Some(g) = self.target_game().map(|g| g.name.clone())
-                            && !in_game.is_empty()
-                        {
-                            let since = self.game_file_saved(&g).unwrap_or(0);
-                            self.confirm = Some(ConfirmWatch {
-                                game: g,
-                                changes: in_game,
-                                since,
-                                started: self.clock,
-                                result: None,
-                            });
-                            self.poll_next = 0.0;
-                        }
-                    }
-                    let what = i
-                        .options
-                        .iter()
-                        .find(|o| Some(&o.id) == picked.as_ref())
-                        .map(|o| lower_first(o.name.trim_end_matches('.')))
-                        .unwrap_or_else(|| "a setting".into());
-                    self.note_change(format!(
-                        "You changed: {what} ({})",
-                        analysis::impact_of(&i.id).to_lowercase()
-                    ));
-                }
-                advance(self);
-            }
-            x if x.starts_with("fps:") => {
-                let v: u32 = x[4..].parse().unwrap_or(0);
-                if let Some(g) = self
-                    .test
-                    .as_ref()
-                    .and_then(|t| t.game_running.clone().or_else(|| t.game_guess.clone()))
-                {
-                    if v > 0 {
-                        self.st.game_fps_said.insert(g, v);
-                    } else {
-                        self.st.game_fps_said.remove(&g);
-                    }
-                    self.st.save();
-                }
-                self.fps_ask_open = false;
-                self.recompute();
-            }
-            j if j.starts_with("jump:") => {
-                if let Ok(n) = j[5..].parse::<usize>() {
-                    self.fix_idx = n;
-                    self.detected = None;
-                }
-            }
-            j if j.starts_with("pick:") => {
-                if let Some(i) = &cur {
-                    self.picks.insert(i.id.clone(), j[5..].to_string());
-                }
-            }
-            j if j.starts_with("unkeep:") => {
-                let id = j[7..].to_string();
-                self.st.kept_issues.retain(|k| k != &id);
-                self.st.save();
-                self.recompute();
-                self.fix_queue = fix_order(&self.analysis.issues, &self.st.kept_issues);
-                self.fix_idx = self.fix_queue.iter().position(|i| i.id == id).unwrap_or(0);
-            }
-            h if h.starts_with("hide:") => {
-                if let Some(i) = &cur {
-                    let oid = &h[5..];
-                    let label = i
-                        .options
-                        .iter()
-                        .find(|o| o.id == oid)
-                        .map(|o| o.name.clone())
-                        .unwrap_or_default();
-                    self.st.hidden_options.push(HiddenOption {
-                        key: format!("{}:{}", i.id, oid),
-                        label,
-                    });
-                    self.st.save();
-                    self.recompute();
-                    if let Some(q) = self.fix_queue.get_mut(self.fix_idx) {
-                        let st = &self.st;
-                        let had = q.options.iter().any(|o| o.suggested);
-                        q.options.retain(|o| !st.is_hidden(&q.id, &o.id));
-                        if had
-                            && !q.options.iter().any(|o| o.suggested)
-                            && let Some(o) = q.options.first_mut()
-                        {
-                            o.suggested = true;
-                        }
-                    }
-                }
-            }
-            "manual_or_next" => {
-                if self.detected.is_some() {
-                    self.do_act(ctx, NextAct::NextIssue);
-                } else {
-                    self.fix_act(ctx, "manual");
-                }
-            }
-            _ => {}
-        }
-    }
-
     /// Ready to go live › "Go to Fixes": back to the first skipped one.
     fn review_skipped(&mut self) {
         if let Some(pos) = self
@@ -933,7 +665,7 @@ impl App {
         } else if self.fix_idx >= self.fix_queue.len() {
             self.fix_queue.clear();
         }
-        self.set_step(3);
+        self.set_step(STEP_FIXES);
         let first_open = self
             .fix_queue
             .iter()
@@ -968,21 +700,6 @@ impl App {
             p.reconnects
         );
         self.open_report(msg);
-    }
-
-    fn save_report(&mut self) {
-        let Some(mut rb) = self.report.take() else {
-            return;
-        };
-        let sections = self.report_sections(&rb);
-        match report::save(&sections, &rb.id) {
-            Ok(p) => {
-                rb.saved = Some(p);
-                rb.error = None;
-            }
-            Err(e) => rb.error = Some(e),
-        }
-        self.report = Some(rb);
     }
 
     /// The text "Copy as text" puts on the clipboard (no names, keys or scenes).

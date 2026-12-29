@@ -8,14 +8,16 @@ import org.kde.kirigami as Kirigami
 
 Item {
     id: bar
+    property real side: 32
     implicitHeight: 64
     readonly property var sh: Store.shell
     signal openSearch()
     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.border }
     RowLayout {
         anchors.fill: parent
-        anchors.leftMargin: 32
-        anchors.rightMargin: 24
+        // In line with the page under it.
+        anchors.leftMargin: bar.side
+        anchors.rightMargin: bar.side - 8
         spacing: 8
         QQC2.Label {
             visible: bar.width > 900

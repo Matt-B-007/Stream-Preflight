@@ -10,6 +10,28 @@ A refactor with no behaviour changes, kept apart from features so any bug can be
 4. **Always send every field.** Rust fills every snapshot field, with empty defaults, so the QML can drop most of its `!!(…)` and `x ? x.y : ""` guards (about 300).
 5. **Small tidy-ups.** Replace the `unwrap()` calls in `analysis.rs` and `autoread.rs` (about 30) with handled errors, and make the JSON keys consistent.
 
+## beta.23: a calmer flow (built 2026-12-29)
+
+Mockup: the bottom row of https://claude.ai/artifact/SdV79hMsx4XDnMEytvEu5s, approved 2026-12-29. Done: Get started alone on first run, Fixes led by the change, Later and Don't suggest again, Live before you stream, no repeated tip on Test. Kept from before though the mockup left it out: **Hide** on Get started.
+
+Next: no more features before 1.0. Real testing (docs/TESTING.md) with OBS, a game, the tray and an NVIDIA card, and watching one streamer use it without help.
+
+## beta.22: every page gives the same answer (built 2026-12-29)
+
+Done: see the changelog.
+
+## beta.19: bug reports and numbers that agree (built 2026-12-28)
+
+Done: see the changelog.
+
+## beta.20: tidy-up (built 2026-12-28)
+
+Done: screens named as they show, one file per page, `games.rs` split, unused fields removed, shared components, one plural helper. How it was checked: every page's data was compared with beta.19's on three profiles (fixes to make, everything fixed, live).
+
+## beta.21: old-version code removed (built 2026-12-28)
+
+Done: the folder move from beta.8 and earlier, and the `~/.local/bin` lookup from beta.14 and earlier.
+
 ## beta.17: simpler layout (built 2026-12-12)
 
 Done: 1–12. Differences from the mockup: the Ready page's go-live checks (mic, game audio, capture, webcam, other recorders, manual ticks) moved to a **Before you go live** card on the Deck so none are lost; History opens streams only (tests in the list aren't clickable yet); the tour stays, with updated text. Per-game style moved from the top bar to the game chip's menu. Not in this build: one tray process (needs KDE Wayland testing) and the shared core for Windows (dropped in beta.18: CachyOS only).

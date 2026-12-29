@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The Deck: one score, four instruments, the next fixes and the last stream.
+// The Deck: Get started on its own the first time, then one score, four instruments, the next fixes and the last stream.
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
@@ -9,96 +9,90 @@ ColumnLayout {
     spacing: 12
     // Only this page's data: while the page changes, the old page sees an empty one.
     readonly property var p: Store.view.screen === "deck" ? (Store.view.page || ({})) : ({})
+    // First run only.
+    readonly property var gs: p.get_started ?? null
 
     PreflightExtras {}
 
-    Body {
-        visible: !!p.welcome && !p.has_answer
-        text: "Welcome to Stream Preflight"
-        titleFont: true; size: 22; color: Theme.text
-    }
-
-    // Get started: four steps in any order.
+    // First run: only this until OBS is connected and you've said how you stream.
     HeroCard {
-        visible: !!p.get_started
-        ColumnLayout {
+        visible: !!deck.gs
+        spacing: 14
+        RowLayout {
             Layout.fillWidth: true
-            spacing: 8
-            RowLayout {
-                Caps { text: "Get started"; tint: Theme.accent; Layout.fillWidth: true }
-                Body { text: p.get_started ? p.get_started.done + " of 2 done" : ""; size: 12; color: Theme.muted }
-                LinkButton { text: "Hide"; tint: Theme.muted; onClicked: Store.act("hide_getstarted") }
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 4
+                Caps { text: "Get started"; tint: Theme.accent }
+                Body { text: deck.gs?.head ?? ""; titleFont: true; size: 26; color: Theme.text; Layout.fillWidth: true }
             }
-            Body { text: "Two quick things, then a 2-minute test tells you if your stream is ready"; strong: true; size: 16; color: Theme.text; Layout.fillWidth: true }
-            Repeater {
-                model: p.get_started?.steps ?? []
-                delegate: Rectangle {
-                    required property var modelData
-                    Layout.fillWidth: true
-                    radius: 12
-                    color: Theme.card
-                    border.color: modelData.primary ? Theme.alpha(Theme.accent, 0.35) : Theme.border
-                    implicitHeight: sr.implicitHeight + 18
-                    RowLayout {
-                        id: sr
-                        anchors.fill: parent
-                        anchors.margins: 9
-                        anchors.leftMargin: 14
-                        anchors.rightMargin: 14
-                        spacing: 12
-                        Rectangle {
-                            width: 28; height: 28; radius: 14
-                            color: modelData.done ? Theme.successBg : "transparent"
-                            border.width: modelData.done ? 0 : 1.5
-                            border.color: modelData.primary ? Theme.accent : Theme.placeholder
-                            Body { anchors.centerIn: parent; visible: !modelData.done; text: modelData.n; monoFont: true; size: 13; color: modelData.primary ? Theme.accent : Theme.muted }
-                            Body { anchors.centerIn: parent; visible: modelData.done; text: "OK"; size: 10; strong: true; color: Theme.success }
-                        }
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 1
-                            Body { text: modelData.title; strong: true; color: modelData.done ? Theme.textSoft : Theme.text; Layout.fillWidth: true }
-                            Body { text: modelData.sub; size: 12; color: Theme.muted; Layout.fillWidth: true }
-                        }
-                        Body { visible: modelData.done; text: "Done"; size: 12; color: Theme.success }
-                        GlowButton { visible: !!(!modelData.done && modelData.primary); text: modelData.button; onClicked: Store.act(modelData.act) }
-                        SoftButton { visible: !modelData.done && !modelData.primary; text: modelData.button; onClicked: Store.act(modelData.act) }
-                    }
-                }
-            }
-            Body {
-                visible: !!p.get_started?.games_open
-                text: p.get_started ? "Tailored advice for: " + p.get_started.games + ". Any other game gets general advice from the test." : ""
-                size: 12; Layout.fillWidth: true
-            }
+            LinkButton { text: "Hide"; tint: Theme.muted; Layout.alignment: Qt.AlignTop; onClicked: Store.act("hide_getstarted") }
         }
-    }
-
-    // What Preflight does, before there's anything to say.
-    Card {
-        visible: !p.has_answer
-        Caps { text: "What Preflight does" }
-        GridLayout {
-            columns: 3
-            columnSpacing: 16
+        RowLayout {
             Layout.fillWidth: true
+            spacing: 12
+            StepDot { text: "1"; done: !!deck.gs?.obs; now: !deck.gs?.obs }
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 1
+                Body { text: deck.gs?.obs ? "OBS is connected" : "Connect OBS"; strong: true; size: 16; color: Theme.text }
+                Body { text: "Preflight only reads it. It never changes your settings."; size: 13; color: Theme.muted; Layout.fillWidth: true }
+            }
+            GlowButton { visible: !!deck.gs && !deck.gs.obs; text: "Connect OBS"; onClicked: Store.act("connect_obs") }
+        }
+        Divider {}
+        RowLayout {
+            spacing: 12
+            StepDot { text: "2"; now: !!deck.gs?.obs }
+            Body { text: "What matters most to you?"; strong: true; size: 16; color: deck.gs?.obs ? Theme.text : Theme.muted; Layout.fillWidth: true }
+        }
+        GridLayout {
+            visible: !!deck.gs?.obs
+            Layout.fillWidth: true
+            columns: deck.width >= 700 ? 3 : 1
+            columnSpacing: 12
+            rowSpacing: 12
             Repeater {
-                model: [
-                    ["Tests before you stream", "Plays alongside your game and measures what viewers would see."],
-                    ["Tells you what to change", "One fix at a time, with where to find it in OBS."],
-                    ["Watches while you're live", "Dropped frames, bitrate dips and what caused them."]
-                ]
-                delegate: ColumnLayout {
+                model: deck.gs?.styles ?? []
+                delegate: ModeTile {
                     required property var modelData
                     Layout.fillWidth: true
                     Layout.preferredWidth: 1
-                    Layout.alignment: Qt.AlignTop
-                    Body { text: modelData[0]; strong: true; color: Theme.text; Layout.fillWidth: true }
-                    Body { text: modelData[1]; size: 12; color: Theme.muted; Layout.fillWidth: true }
+                    Layout.fillHeight: true
+                    checked: deck.gs?.style === modelData.id
+                    text: modelData.name
+                    desc: modelData.line
+                    onClicked: Store.act("style", modelData.id)
                 }
             }
         }
-        Body { text: "Only reads. Never changes OBS or game settings, never touches anti-cheat, sends nothing unless you choose to."; size: 12; color: Theme.muted; Layout.fillWidth: true }
+        Flow {
+            visible: !!deck.gs?.obs
+            Layout.fillWidth: true
+            spacing: 20
+            Body { text: "Where do you stream?"; strong: true; color: Theme.text; topPadding: 4 }
+            Repeater {
+                model: deck.gs?.platforms ?? []
+                delegate: TickBox {
+                    required property var modelData
+                    text: modelData.name
+                    checked: modelData.on
+                    onToggled: Store.act("platform", modelData.name + ":" + (checked ? "on" : "off"))
+                }
+            }
+        }
+        RowLayout {
+            visible: !!deck.gs?.obs
+            Layout.topMargin: 6
+            spacing: 18
+            GlowButton { text: deck.gs?.next ?? ""; onClicked: Store.act("style_done") }
+            Body { text: "You can change all of this in Settings."; color: Theme.muted; Layout.fillWidth: true }
+        }
+    }
+    Card {
+        visible: !!deck.gs
+        Body { text: "What you'll get"; strong: true; size: 16; color: Theme.text }
+        Body { text: "Your score, what viewers would see, and what to fix first. All three show here once you've tested."; Layout.fillWidth: true }
     }
 
     // After a retest: what your changes did.
@@ -131,13 +125,13 @@ ColumnLayout {
     // The hero: one ring and one answer.
     HeroCard {
         visible: !!p.hero
-        active: !!p.active
         RowLayout {
             Layout.fillWidth: true
             spacing: 24
             Ring {
                 value: p.hero?.score ?? null
                 word: p.hero?.word ?? ""
+                warn: !!p.hero?.warn
                 Layout.leftMargin: 4
                 HoverHandler { id: ringHover }
                 QQC2.ToolTip.visible: ringHover.hovered
@@ -196,7 +190,7 @@ ColumnLayout {
             delegate: ColumnLayout {
                 required property var modelData
                 Layout.fillWidth: true
-                Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
+                Divider {}
                 RowLayout {
                     Layout.topMargin: 6
                     spacing: 12
@@ -207,13 +201,13 @@ ColumnLayout {
                         Body { text: modelData.title; strong: true; color: Theme.text; Layout.fillWidth: true }
                         Body { text: modelData.detail; size: 13; Layout.fillWidth: true }
                     }
-                    SoftButton { text: "Keep as is"; onClicked: Store.act("ack", modelData.key) }
+                    SoftButton { text: "Don't check again"; onClicked: Store.act("ack", modelData.key) }
                 }
             }
         }
         Repeater {
             model: p.golive?.manual ?? []
-            delegate: QQC2.CheckBox {
+            delegate: TickBox {
                 required property var modelData
                 Layout.fillWidth: true
                 text: modelData.title
@@ -247,7 +241,7 @@ ColumnLayout {
                 delegate: ColumnLayout {
                     required property string modelData
                     Layout.fillWidth: true
-                    Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
+                    Divider {}
                     CheckLine { done: true; text: modelData; Layout.fillWidth: true; Layout.topMargin: 6 }
                 }
             }
@@ -292,35 +286,10 @@ ColumnLayout {
             }
             Body { visible: (p.fix_next?.more ?? 0) > 0; text: p.fix_next ? "Plus " + p.fix_next.more + " more" : ""; size: 12; color: Theme.muted }
         }
-        Card {
-            visible: !!p.last_stream
+        LastStreamCard {
+            last: p.last_stream ?? null
             Layout.alignment: Qt.AlignTop
             Layout.preferredWidth: 1
-            RowLayout {
-                Body { text: "Last stream"; strong: true; size: 16; color: Theme.text; Layout.fillWidth: true }
-                Body { text: p.last_stream?.when ?? ""; size: 12; color: Theme.muted }
-                LinkButton { text: "History"; onClicked: Store.act("nav", "history") }
-            }
-            Body { text: p.last_stream?.grade ?? ""; strong: true; color: p.last_stream ? Theme.tone(p.last_stream.tone) : Theme.text }
-            Rectangle {
-                visible: (p.last_stream?.series.length ?? 0) > 2
-                Layout.fillWidth: true
-                implicitHeight: 56
-                radius: 8
-                color: Theme.inset
-                Sparkline { anchors.fill: parent; anchors.margins: 8; values: p.last_stream?.series ?? [] }
-            }
-            Flow {
-                Layout.fillWidth: true
-                spacing: 6
-                Body { text: p.last_stream?.dropped ?? ""; monoFont: true; color: Theme.text }
-                Body { text: "dropped   "; }
-                Body { text: p.last_stream?.kbps ?? ""; monoFont: true; color: Theme.text }
-                Body { text: "kbps average   " }
-                Body { visible: (p.last_stream?.moments ?? 0) > 0; text: p.last_stream?.moments ?? ""; monoFont: true; color: Theme.text }
-                Body { visible: (p.last_stream?.moments ?? 0) > 0; text: p.last_stream && p.last_stream.moments === 1 ? "moment to look at" : "moments to look at" }
-            }
-            Body { visible: !!p.last_stream?.recording; text: p.last_stream && p.last_stream.recording ? p.last_stream.recording : ""; size: 12; color: Theme.muted }
         }
     }
 }

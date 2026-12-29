@@ -68,7 +68,7 @@ QQC2.Popup {
                 color: Theme.textSoft
                 Layout.fillWidth: true
             }
-            QQC2.CheckBox { id: zoom; text: "Zoom to actual size" }
+            TickBox { id: zoom; text: "Zoom to actual size" }
             SoftButton { text: "Earlier"; enabled: ps.i > 0; onClicked: ps.i-- }
             SoftButton { text: "Later"; enabled: !!(ps.d && ps.i < ps.d.pairs.length - 1); onClicked: ps.i++ }
             SoftButton { visible: !!ps.d?.can_open; text: "Open the recording"; onClicked: Store.act("preview_open") }

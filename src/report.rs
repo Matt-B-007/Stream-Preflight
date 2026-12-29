@@ -189,9 +189,8 @@ pub fn self_test(i: &SelfTestInput) -> Vec<SelfTest> {
             {
                 let places: Vec<String> = g.files.iter().flat_map(|f| f.searched.clone()).collect();
                 format!(
-                    "Installed, but it hasn't saved a settings file yet, so it probably hasn't been launched on this PC. Launch it once and change any setting, then scan again. (Looked in {} place{}.)",
-                    places.len(),
-                    if places.len() == 1 { "" } else { "s" }
+                    "Installed, but it hasn't saved a settings file yet, so it probably hasn't been launched on this PC. Launch it once and change any setting, then scan again. (Looked in {}.)",
+                    crate::util::count(places.len(), "place")
                 )
             }
         };
@@ -304,16 +303,38 @@ pub fn build_sections(i: &ReportInput) -> Vec<Section> {
         ),
     });
     s.push(Section {
+        id: "trouble",
+        title: "Warnings and errors",
+        include: true,
+        content: trouble_text(),
+    });
+    s.push(Section {
         id: "about",
         title: "App and system",
         include: true,
         content: format!(
-            "App: {} {}\nOS: {}\nKernel: {}\nSession: {}\n",
+            "App: {} {}\nOS: {}\nKernel: {}\nSession: {}\nWindow: {}\nPackages: {}\n",
             crate::util::APP_NAME,
             crate::util::VERSION,
             i.hw.map(|h| h.os.clone()).unwrap_or_default(),
             i.hw.map(|h| h.kernel.clone()).unwrap_or_default(),
-            i.hw.map(|h| h.session.clone()).unwrap_or_default()
+            i.hw.map(|h| h.session.clone()).unwrap_or_default(),
+            crate::logger::WINDOW_INFO
+                .lock()
+                .map(|w| if w.is_empty() {
+                    "no window (command line)".into()
+                } else {
+                    w.clone()
+                })
+                .unwrap_or_default(),
+            {
+                let p = crate::appcore::checkup::package_versions();
+                if p.is_empty() {
+                    "unknown".into()
+                } else {
+                    p.join(" · ")
+                }
+            }
         ),
     });
     s.push(Section {
@@ -409,7 +430,12 @@ pub fn build_sections(i: &ReportInput) -> Vec<Section> {
              default_style={:?} styles_by_game={}\n\
              platforms={:?} multistream_how={} measure_next_stream={} last_test={}\n\
              bandwidth_test_pending={} auto_games={}\n\
-             minimize_to_tray={} close_to_tray={} tray_notifications={} notify_test_done={} network_test_on_scan={} auto_delete_recordings={}",
+             minimize_to_tray={} close_to_tray={} tray_notifications={} notify_test_done={} network_test_on_scan={} auto_delete_recordings={}\n\
+             theme={:?} text_scale={} reduce_motion={} backdrop={}\n\
+             start_at_login={} start_in_tray={} window_when_live={} page_when_live={} alerts_when_live={} sound={}\n\
+             updates={} betas={} skipped_version={} dns_fallback={} remember_test={} remember_password={}\n\
+             pc_role={} paired={} hints_seen={:?}\n\
+             kept={:?}\nkept_go_live={:?}\nhidden_options={:?}",
             st.style_name(),
             st.smooth_vs_stream,
             st.fps_vs_visuals,
@@ -431,6 +457,28 @@ pub fn build_sections(i: &ReportInput) -> Vec<Section> {
             st.notify_test_done,
             st.network_test_on_scan,
             st.auto_delete_recordings,
+            st.theme,
+            st.text_scale,
+            st.reduce_motion,
+            st.backdrop_grid,
+            st.start_at_login,
+            st.start_in_tray,
+            st.live_opens_window,
+            st.inflight_auto,
+            st.live_alerts,
+            st.notify_sound,
+            st.updates_auto,
+            st.updates_beta,
+            if st.skipped_version.is_empty() { "none" } else { &st.skipped_version },
+            st.dns_fallback,
+            st.remember_test,
+            st.obs_remember_password,
+            st.pc_role,
+            st.paired,
+            st.hints_seen,
+            st.kept_issues,
+            st.go_kept,
+            st.hidden_options.iter().map(|h| &h.key).collect::<Vec<_>>(),
         ),
     });
     for (id, title, text) in i.extra {
@@ -441,45 +489,129 @@ pub fn build_sections(i: &ReportInput) -> Vec<Section> {
             content: redact_private_lines(text),
         });
     }
+    let steps = crate::logger::steps();
+    if !steps.is_empty() {
+        s.push(Section {
+            id: "steps",
+            title: "What you did, newest last (clicks and pages, never typed text)",
+            include: true,
+            content: steps.join("\n"),
+        });
+    }
+    // From the command line, "this session" is the run of --report itself:
+    // the window's own log is then the newest file.
+    let own = crate::logger::recent(300);
+    let mut earlier = "preflight.1.log";
     s.push(Section {
         id: "logs",
-        title: "Recent activity (last 150 log lines)",
+        title: "Recent activity (last 300 log lines)",
         include: true,
-        content: {
-            // From the command line nothing has been logged in this run, so
-            // the last lines of the log file are used instead.
-            let mut lines = crate::logger::recent(150);
-            if lines.is_empty()
-                && let Ok(t) =
-                    std::fs::read_to_string(crate::util::dirs().logs.join("preflight.log"))
-            {
-                let all: Vec<&str> = t.lines().collect();
-                lines = all[all.len().saturating_sub(150)..]
-                    .iter()
-                    .map(|l| l.to_string())
-                    .collect();
-            }
-            lines.join("\n")
+        content: if own.is_empty() {
+            crate::logger::file_tail("preflight.log", 300).join("\n")
+        } else {
+            own.join("\n")
         },
     });
+    if own.is_empty() && !crate::util::dirs().logs.join(earlier).exists() {
+        earlier = "";
+    }
+    // People often restart before reporting, so the problem can be in there.
+    let before = if earlier.is_empty() {
+        Vec::new()
+    } else {
+        crate::logger::file_tail(earlier, 150)
+    };
+    if !before.is_empty() {
+        s.push(Section {
+            id: "logs_before",
+            title: "The session before this one (last 150 log lines)",
+            include: true,
+            content: before.join("\n"),
+        });
+    }
+    let tray = crate::logger::file_tail("preflight-tray.log", 80);
+    if !tray.is_empty() {
+        s.push(Section {
+            id: "logs_tray",
+            title: "Tray-only mode (last 80 log lines)",
+            include: true,
+            content: tray.join("\n"),
+        });
+    }
     let crashes = crate::logger::pending_crashes();
     if !crashes.is_empty() {
+        // The newest three are enough to see a pattern.
         let text = crashes
             .iter()
-            .filter_map(|p| std::fs::read_to_string(p).ok())
+            .rev()
+            .take(3)
+            .filter_map(|p| {
+                let t = std::fs::read(p).ok()?;
+                let name = p.file_name()?.to_string_lossy().into_owned();
+                Some(format!("{name}\n{}", String::from_utf8_lossy(&t)))
+            })
             .collect::<Vec<_>>()
             .join("\n-----\n");
         s.push(Section {
             id: "crash",
-            title: "Crash logs from earlier sessions",
+            title: "Crash notes from the last 14 days (newest first, up to 3)",
             include: true,
-            content: text,
+            content: format!("{} in all\n{text}", crashes.len()),
         });
     }
     for sec in s.iter_mut() {
         sec.content = crate::util::scrub(&sec.content);
     }
     s
+}
+
+/// This session's warnings and errors, each once with how often, then the ones
+/// from the session before and the tray-only mode.
+fn trouble_text() -> String {
+    let mut out: Vec<String> = crate::logger::troubles()
+        .iter()
+        .map(|t| {
+            let when = if t.count == 1 {
+                t.first.clone()
+            } else {
+                format!("{} times, {} to {}", t.count, t.first, t.last)
+            };
+            format!("- {} [{}] {} ({when})", t.level, t.comp, t.text)
+        })
+        .collect();
+    // From the command line, the newest log file is the last window's.
+    let cli = crate::logger::recent(1).is_empty();
+    if out.is_empty() && !cli {
+        out.push("- none this session".into());
+    }
+    for (name, what) in [
+        ("preflight.log", "The last window session"),
+        ("preflight.1.log", "The session before"),
+        ("preflight-tray.log", "Tray-only mode"),
+    ]
+    .into_iter()
+    .skip(usize::from(!cli))
+    {
+        let bad: Vec<String> = crate::logger::file_tail(name, 5000)
+            .into_iter()
+            .filter(|l| {
+                let level = l.split_whitespace().nth(1);
+                matches!(level, Some("WARN" | "ERROR"))
+            })
+            .collect();
+        if !bad.is_empty() {
+            out.push(format!("{what} ({} in all, last 15):", bad.len()));
+            out.extend(
+                bad[bad.len().saturating_sub(15)..]
+                    .iter()
+                    .map(|l| format!("  {l}")),
+            );
+        }
+    }
+    if out.is_empty() {
+        out.push("- none in the saved logs".into());
+    }
+    out.join("\n")
 }
 
 /// The full settings files of the games found, the tested game first, so a
@@ -636,9 +768,6 @@ pub fn header() -> String {
     };
     let install = match std::env::current_exe().ok() {
         Some(p) if p.starts_with("/usr") || p.starts_with("/opt") => "package manager",
-        Some(p) if p.to_string_lossy().contains("/.local/bin/") => {
-            "one-line installer (~/.local/bin)"
-        }
         Some(p) if p.to_string_lossy().contains("/target/") => "built from source",
         Some(_) => "run from a folder",
         None => "unknown",
@@ -798,6 +927,36 @@ mod name_tests {
 
 #[cfg(test)]
 mod extra_tests {
+    #[test]
+    fn preferences_survive_the_scrubber() {
+        let st = crate::config::Settings::default();
+        let a = crate::analysis::Analysis::default();
+        let secs = super::build_sections(&super::ReportInput {
+            context: "",
+            description: "",
+            hw: None,
+            games: &[],
+            obs: None,
+            obs_error: None,
+            net: None,
+            test: None,
+            analysis: &a,
+            selftests: &[],
+            settings: &st,
+            encoders: &[],
+            extra: &[],
+        });
+        let of = |id: &str| secs.iter().find(|s| s.id == id).map(|s| s.content.clone());
+        let prefs = of("prefs").unwrap();
+        assert!(!prefs.contains("<secret>"), "{prefs}");
+        assert!(prefs.contains("alerts_when_live=true"));
+        for id in ["summary", "trouble", "about", "logs"] {
+            assert!(of(id).is_some(), "{id}");
+        }
+        // Where to connect stays out: it can be an address or a PC's name.
+        assert!(!prefs.contains("obs_host") && !prefs.contains("paired_name"));
+    }
+
     #[test]
     fn extra_sections_are_included_and_scrubbed() {
         let home = directories::BaseDirs::new()

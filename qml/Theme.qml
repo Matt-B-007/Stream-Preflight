@@ -40,13 +40,14 @@ QtObject {
     readonly property color placeholder: p.placeholder
     readonly property bool dark: p.dark
 
-    // Text size from Settings › Text size, and motion.
+    // Text size from Settings › Look, and motion.
     property real scale: 1.0
     property bool reduceMotion: false
 
     readonly property string sans: "Inter"
     readonly property string mono: "JetBrains Mono"
-    readonly property string title: "Space Grotesk"
+    // The bundled file calls its family this (SemiBold is its weight).
+    readonly property string title: "Space Grotesk Light"
 
     function px(n) { return Math.round(n * scale) }
 

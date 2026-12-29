@@ -38,8 +38,9 @@ QQC2.AbstractButton {
             }
             Body { text: t.text; strong: true; size: 15; color: Theme.text }
         }
-        Body { text: t.lead; size: 13; color: Theme.success; Layout.fillWidth: true }
+        Body { visible: t.lead.length > 0; text: t.lead; size: 13; color: Theme.success; Layout.fillWidth: true }
         Body { text: t.desc; size: 13; Layout.fillWidth: true }
+        Item { Layout.fillHeight: true }
     }
     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; acceptedButtons: Qt.NoButton }
 }

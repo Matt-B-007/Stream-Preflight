@@ -73,12 +73,14 @@ ColumnLayout {
                             color: row.modelData.sel ? Theme.accentBg : (row.hovered && row.opens ? Theme.control : "transparent")
                             border.color: row.modelData.sel ? Theme.alpha(Theme.accent, 0.35) : (row.visualFocus ? Theme.accent : "transparent")
                         }
+                        padding: 8
                         contentItem: RowLayout {
                             id: rl
                             spacing: 10
                             Rectangle { width: 8; height: 8; radius: 4; color: Theme.tone(row.modelData.tone); Layout.alignment: Qt.AlignTop; Layout.topMargin: 6 }
                             ColumnLayout {
                                 Layout.fillWidth: true
+                                Layout.alignment: Qt.AlignTop
                                 spacing: 0
                                 Body { text: row.modelData.kind + " · " + row.modelData.text; color: Theme.text; Layout.fillWidth: true }
                                 Body { text: row.modelData.when + (row.modelData.sub.length > 0 ? " · " + row.modelData.sub : ""); size: 12; color: Theme.muted; Layout.fillWidth: true }
@@ -132,7 +134,7 @@ ColumnLayout {
                         required property var modelData
                         Layout.fillWidth: true
                         spacing: 1
-                        Body { text: modelData.title; strong: true; color: Theme.warn; Layout.fillWidth: true }
+                        Body { text: modelData.title; strong: true; color: modelData.done ? Theme.success : Theme.warn; Layout.fillWidth: true }
                         Body { text: modelData.why; Layout.fillWidth: true }
                         Body { text: modelData.menu; monoFont: true; size: 12; color: Theme.muted; Layout.fillWidth: true }
                     }
@@ -151,12 +153,11 @@ ColumnLayout {
                         Layout.fillWidth: true
                         Layout.preferredWidth: 1
                         Layout.fillHeight: true
-                        RowLayout {
-                            Caps { text: modelData.name; Layout.fillWidth: true }
-                            Pill { text: modelData.label; tone: modelData.tone }
-                        }
+                        Pill { text: modelData.label; tone: modelData.tone }
+                        Caps { text: modelData.name; size: 11; elide: Text.ElideRight; Layout.fillWidth: true }
                         Body { text: modelData.head; strong: true; color: Theme.text; Layout.fillWidth: true }
                         Body { text: modelData.meaning; size: 12; Layout.fillWidth: true }
+                        Item { Layout.fillHeight: true }
                     }
                 }
             }
@@ -190,7 +191,7 @@ ColumnLayout {
                 RowLayout {
                 spacing: 18
                 LinkButton { text: "Settings Preflight saw (Details)"; size: 12; onClicked: Store.act("nav", "details") }
-                LinkButton { text: "Something looks wrong? Send a report"; size: 12; tint: Theme.textSoft; onClicked: Store.act("report_stream") }
+                LinkButton { text: "Something looks wrong? Report a problem"; size: 12; tint: Theme.textSoft; onClicked: Store.act("report_stream") }
             }
             }
 

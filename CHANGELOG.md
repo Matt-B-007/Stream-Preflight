@@ -1,5 +1,112 @@
 # Changelog
 
+## v0.1.0-beta.23
+
+A calmer flow, from an approved mockup. Nothing about the test or how fixes are found has changed.
+
+**The first time**
+
+- The Deck shows only **Get started** until OBS has connected once and you've said how you stream. You choose right there instead of on another page, and the one big button goes to the first test. No score, tiles or fixes before there's a test to base them on.
+
+**Fixes**
+
+- The headline is the change itself: "Lower your bitrate to 4500 kbps". Bitrate fixes also show the number now and the number to change to.
+- **This round** beside it lists every fix in order. Click one to open it.
+- The reason is one line. What you get, the trade-off and other ways are under **Why**.
+- **Skip for now** is **Later**. **Keep as is** is **Don't suggest again**, and Details lists those under **Not suggested again**, where you can bring them back. On "Before you go live", the same button is **Don't check again**.
+- The scores and the row of readings are no longer repeated here. They're in Details.
+- The Deck's **Fix next** uses the same names as Fixes.
+
+**Live, when you're not streaming**
+
+- Says whether you're ready and why, with one button to what's left, and shows your last stream. It always agrees with the Deck.
+
+**Test**
+
+- The "First time" tip is gone: it said the same as the steps under it. The steps now say to get into real play, and use the names on OBS's buttons.
+
+**Corrected**
+
+- The Deck said **Ready to go live** from OBS's settings alone, before any test. It now says your settings look good and offers the test.
+- Opening an optional fix from the list no longer shows the "optional ones next" page first.
+- **Last stream** says which lost frames were your internet and which were your PC.
+
+## v0.1.0-beta.22
+
+Corrections from a walk through the whole app as a new and a returning user.
+
+**Every page gives the same answer**
+
+- **One verdict per test.** Test could say "Viewers would notice problems" while the Deck said "mostly ran smoothly". Both use the same words now, and the line under Test's headline is the first item in Fixes.
+- **Never "Good" with something important left to fix.** The Deck's ring and **Your settings** turn amber and say **Almost**. The PC tile says **Check** when there's little headroom.
+- **One bitrate.** When your last stream dropped frames, Fixes says to lower the bitrate, and Details and History give the same number: the lowest that fits your platform, your upload and that stream. It goes away after a stream without dropped frames. History says **Done** once you've lowered it.
+- **Your games** on Details says **see Fixes** instead of "not OBS" when only one game is tested.
+
+**Flow**
+
+- After a test with something to fix, the main button is **See the fixes**; **Test again** is a link.
+- The Deck says how long the next test is. A first test is 1 minute, but it promised 2. **Check with a 1-minute test** now runs that one.
+
+**Looks**
+
+- Headings use the bundled title font. It was asked for by the wrong name, so a system font was used. The window check fails if a bundled font is missing.
+- Checkboxes and radio buttons are drawn in the app's own colours.
+- Pages are up to 1200 wide and centred in bigger windows, and the top bar lines up with them.
+- Details: text no longer runs out of the **Your games** card. History: labels don't cover card names, and the dots line up.
+- The rail's tooltips open beside it instead of over the next button.
+- Settings › General no longer has the note about things that moved to Details.
+
+## v0.1.0-beta.21
+
+Only a removal: code that was there for old versions. If you've used beta.9 or newer, nothing changes.
+
+- **Settings from beta.8 and older aren't moved any more.** Those versions kept them in `~/.config/streampreflight` and `~/.local/share/streampreflight`. Nothing is deleted; the [FAQ](docs/FAQ.md) says how to bring them along by hand.
+- **Preflight no longer looks for a copy in `~/.local/bin`** (the one-line installer of beta.14 and older). **Start at login** and the app menu use the copy you're running.
+- `stream-preflight --uninstall` still removes a copy pacman didn't install, but not the links older versions left behind.
+
+## v0.1.0-beta.20
+
+A tidy-up of the code, and one bug it uncovered. Every page's data was compared with beta.19's and is otherwise the same.
+
+- **Fix:** after a test, the Deck could never say **Ready to go live**, and **Before you go live** stayed even with everything ticked (since beta.17).
+- **One file per page** in `src/appcore/`: `deck.rs`, `test.rs`, `fixes.rs`, `live.rs`, `history_page.rs`, `details.rs`, `settings.rs`, `help.rs`, `get_started.rs`, `dialogs.rs` and `report_box.rs`. Background work is in `jobs.rs`, each game's saved results in `games_shown.rs`. `snap2.rs`, `home.rs`, `results.rs`, `setup.rs` and `preflight.rs` are gone.
+- **`src/games.rs` is now `src/games/`:** `paths`, `parse`, `rules`, `scan` and `tests`.
+- **Pages are named in the code as the window names them** (Deck, Details, History, Live, Get started), and steps have names instead of numbers.
+- **Not worked out any more:** fields no page showed, including the rest of the old Ready page.
+- **Shared pieces:** the row divider and the pulsing dot are one component each, and plurals come from one helper.
+
+## v0.1.0-beta.19
+
+Bug reports that show what really happened, and fixes for numbers and words that didn't line up.
+
+**Bug reports** (Help › Report a problem, or `stream-preflight --report`)
+
+- **Warnings and errors** come first, each listed once with how often and when, from this session, the one before and the tray.
+- **The window's own errors are recorded.** Messages from Qt and the pages used to go only to the terminal.
+- **What you did**: the last 80 clicks and page changes, and what Preflight did by itself (moved to the next fix, showed or cleared the problem line). Typed text, passwords, paths and addresses are never kept, only the button's name.
+- **Crashes inside Qt or a driver** now leave a crash note saying where. Before, only crashes in Preflight's own code did.
+- **The session before** is included (people often restart before reporting), and the tray-only log.
+- **Preflight checking itself**: text and numbers on screen that can't be right, measurements that can't be right, whether the fix counts agree, slow moments, and Preflight's own processor and memory use.
+- **What was on screen** covers the current layout: page, problem line, the Deck's score and button, the go-live checks and your place in Fixes.
+- **Versions** of Qt, Kirigami, Plasma, OBS, PipeWire and the graphics driver, plus screens and scaling. More preferences too.
+- **Fix:** what Preflight read from OBS and your games was never written to the log, so no report had it.
+
+**Fixes**
+
+- Closing or opening OBS is noticed on every page. On the Deck, Details, History and Settings the top bar could keep saying "OBS connected" after OBS closed.
+- A bitrate above your platform's limit is listed in Fixes even when the upload test is off or failed. Details already said "too high" while Fixes stayed quiet.
+- The Fixes counter ("1 of 3") follows your place in the list. It could jump when OBS closed or a new problem appeared.
+- Details' headline adds up to its "All" tab: optional, kept and unchecked settings are counted.
+- Two PCs: the other PC's fixes show again, on Fixes and Details (missing since beta.15).
+- "Preflight can't reach OBS" no longer flashes while it starts.
+- Page names match everywhere: Settings › About, OBS & PCs, Notifications & tray, Privacy & data. **Report a problem** has one name.
+- "1 frames", "1 settings" and "1 seconds" can't appear.
+
+**For developers**
+
+- `scripts/check.sh`'s window check also fails when text or numbers on any page look wrong.
+- New tests for the Fixes counter, when a round of fixes ends, report privacy, and the self-checks.
+
 ## v0.1.0-beta.18
 
 Stream Preflight is now made for **CachyOS only**. This is a removal and nothing else: the app, its checks and its words are the same as in beta.17.

@@ -1,4 +1,4 @@
-# Tester brief: Stream Preflight beta.18
+# Tester brief: Stream Preflight beta.23
 
 Thanks for helping. This is the last beta before 1.0. Everything planned for 1.0 is in it, and the window is new: it's now built with KDE's Kirigami. This round is about finding what's wrong, confusing or missing, especially anything the new window broke.
 
@@ -7,6 +7,14 @@ Thanks for helping. This is the last beta before 1.0. Everything planned for 1.0
 Stream Preflight checks your game, OBS and PC before you go live. You play for two minutes while OBS records; Preflight measures, then tells you the one thing to change next and where. It only reads settings. It never changes them, never controls OBS and never touches the game.
 
 ## What's new since beta.14
+
+Beta.23 is a calmer flow: Fixes leads with the change to make, Live tells you if you're ready before you stream, and a new user sees two steps and nothing else. Please say where you hesitated or didn't know what to click next.
+
+Beta.22 makes every page give the same answer. If two pages ever say different things about the same test, stream or setting, that's the report we want most.
+
+Beta.21 fixes the Deck never saying **Ready to go live** after a test, and tidies the code underneath. Because so much code moved, anything that behaves differently from beta.19 is worth a report.
+
+Beta.19 makes **bug reports** far more useful and fixes numbers that didn't agree. If something goes wrong, save a report **right after it happens** (or right after reopening Preflight, if it crashed): it lists the last things you did.
 
 Beta.18 is beta.17 made for **CachyOS only**: the Windows code is gone and nothing you see has changed. Everything below (from beta.17) is what to test.
 

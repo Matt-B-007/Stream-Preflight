@@ -24,20 +24,7 @@ pub fn own_folders() -> Vec<(String, PathBuf)> {
     v
 }
 
-/// Links left where older versions kept their folders (Linux).
-fn legacy_links() -> Vec<PathBuf> {
-    crate::util::legacy_folders()
-        .into_iter()
-        .map(|(old, _)| old)
-        .filter(|p| {
-            std::fs::symlink_metadata(p)
-                .map(|m| m.file_type().is_symlink())
-                .unwrap_or(false)
-        })
-        .collect()
-}
-
-/// Only Preflight's own folders can be removed ("streampreflight" or "stream-preflight").
+/// Only Preflight's own folders can be removed.
 fn is_own_folder(p: &std::path::Path) -> bool {
     p.to_string_lossy()
         .to_lowercase()
@@ -58,7 +45,6 @@ pub fn program_file() -> Option<PathBuf> {
 }
 
 /// Like `run`, but settings, history and logs are kept unless `delete_settings`.
-/// The version kept for "Go back" is always removed with the program.
 pub fn run_with(
     recordings: &[PathBuf],
     remove_program: bool,
@@ -71,15 +57,12 @@ pub fn run_with(
         }
     }
     // Only ever Preflight's own folders and program file.
-    let mut folders: Vec<PathBuf> = own_folders()
+    let folders: Vec<PathBuf> = own_folders()
         .into_iter()
         .filter(|_| delete_settings)
         .map(|(_, p)| p)
         .filter(|p| is_own_folder(p))
         .collect();
-    if remove_program && !delete_settings {
-        folders.push(crate::update::previous_dir());
-    }
     let exe = if remove_program {
         program_file().filter(|p| {
             p.file_name()
@@ -101,11 +84,6 @@ pub fn run_with(
                 && let Err(e) = std::fs::remove_dir_all(f)
             {
                 errors.push(format!("{}: {e}", f.display()));
-            }
-        }
-        if delete_settings {
-            for l in legacy_links().into_iter().filter(|p| is_own_folder(p)) {
-                let _ = std::fs::remove_file(l);
             }
         }
         if let Some(e) = &exe

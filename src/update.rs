@@ -13,7 +13,6 @@
 //! A check reads GitHub's public release list; nothing about you is sent.
 
 use serde::Serialize;
-use std::path::PathBuf;
 use std::time::Duration;
 
 /// "owner/repo" on GitHub.
@@ -170,7 +169,7 @@ pub fn choose(json: &str, beta: bool, stable_even_if_older: bool) -> Result<Upda
         } else if beta {
             "There are no releases on GitHub yet.".into()
         } else {
-            "There's no stable version yet. Turn on Beta in Settings › Updates to get betas.".into()
+            "There's no stable version yet. Turn on betas in Settings › About to get them.".into()
         });
     };
     u.newer = if stable_even_if_older {
@@ -208,11 +207,6 @@ pub fn sum_for(sums: &str, name: &str) -> Option<String> {
         let (h, n) = (p.next()?, p.next()?);
         (n.trim_start_matches('*') == name && h.len() == 64).then(|| h.to_lowercase())
     })
-}
-
-/// Where versions up to beta.14 kept the version from before an update (removed on uninstall).
-pub fn previous_dir() -> PathBuf {
-    crate::util::dirs().data.join("previous")
 }
 
 #[cfg(test)]

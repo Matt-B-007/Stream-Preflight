@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The readings strip above Fixes and Details: what the last test
+// The readings strip above Details: what the last test
 // (or the stream, while live) measured, each with a small graph.
 import QtQuick
 import QtQuick.Layouts

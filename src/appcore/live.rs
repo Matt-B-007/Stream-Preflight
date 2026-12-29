@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Live: the page shown while you stream.
 
+use super::deck::GoState;
 use super::*;
+use serde_json::{Value, json};
 
 impl App {
     /// While live, a notification when the stream gets worse (a few lost
@@ -43,9 +45,237 @@ impl App {
         }
         self.live_alert_level = self.live_alert_level.max(level);
     }
-}
 
-impl App {}
+    /// Not streaming: are you ready, and how did the last one go?
+    fn snap_not_live(&self) -> Value {
+        let state = self.go_state();
+        let (_, opt) = self.open_counts();
+        let line =
+            |ok: bool, text: String, sub: String| json!({"ok": ok, "text": text, "sub": sub});
+        let optional = if opt > 0 {
+            format!("{opt} optional left")
+        } else {
+            String::new()
+        };
+        let mut lines = Vec::new();
+        match state {
+            GoState::NoObs => {}
+            GoState::Fix(n) => lines.push(line(
+                false,
+                format!("{} to fix", crate::util::count(n, "important thing")),
+                optional,
+            )),
+            _ => lines.push(line(true, "Nothing important to fix".into(), optional)),
+        }
+        match &self.test {
+            Some(t) => {
+                let game = t.game_running.clone().or_else(|| t.game_guess.clone());
+                let ran = self.analysis.verdict.split(". ").next().unwrap_or("");
+                lines.push(line(
+                    self.analysis.smoothness.is_some_and(|s| s >= 75),
+                    format!(
+                        "Tested {}{}",
+                        history::fmt_time(t.started_at),
+                        game.map(|g| format!(" with {g}")).unwrap_or_default()
+                    ),
+                    ran.trim_end_matches('.').to_string(),
+                ));
+            }
+            None if self.returning => {}
+            None => lines.push(line(
+                false,
+                "Not tested yet".into(),
+                "Play for a minute or two and Preflight measures it".into(),
+            )),
+        }
+        if let Some(b) = self
+            .obs
+            .as_ref()
+            .filter(|o| o.connected)
+            .and_then(|o| o.bitrate_kbps)
+        {
+            let tested_upload = self.net.as_ref().is_some_and(|n| n.ok);
+            lines.push(bitrate_line(
+                b,
+                self.bitrate_goal(),
+                self.bitrate_issue()
+                    .is_some_and(|i| self.st.kept_issues.contains(&i.id)),
+                tested_upload,
+                self.st.platform.name(),
+            ));
+        }
+        let (tone, head, button) = match state {
+            GoState::NoObs => (
+                "warn",
+                "Connect OBS to see if you're ready".to_string(),
+                json!(["Connect OBS", "connect_obs", ""]),
+            ),
+            GoState::Fix(n) => (
+                "warn",
+                format!("{} to fix first", crate::util::count(n, "thing")),
+                json!([super::deck::see_fixes(n), "fixes", ""]),
+            ),
+            GoState::Untested => (
+                "warn",
+                "Test before you go live".to_string(),
+                json!([format!("Run a {} test", self.test_length()), "arm_test", ""]),
+            ),
+            GoState::LastLook(n) => {
+                lines.push(line(
+                    false,
+                    format!("{} left", crate::util::count(n, "last check")),
+                    match self.checks_left().as_slice() {
+                        [one] => one.clone(),
+                        [first, ..] => format!("{first}, and more on the Deck"),
+                        [] => String::new(),
+                    },
+                ));
+                (
+                    "warn",
+                    "A last look before you go live".to_string(),
+                    json!(["See what's left", "nav", "deck"]),
+                )
+            }
+            GoState::Ready => (
+                "good",
+                "You're ready. Start streaming in OBS.".to_string(),
+                Value::Null,
+            ),
+        };
+        json!({
+            "live": false,
+            "tone": tone, "head": head, "button": button, "lines": lines,
+            "last_stream": self.snap_last_stream(),
+            "auto": self.st.inflight_auto,
+        })
+    }
+
+    pub(super) fn snap_live(&self) -> Value {
+        let Some(l) = self.live.clone() else {
+            return self.snap_not_live();
+        };
+        let h: Vec<ReadingPoint> = self.reading_hist.iter().cloned().collect();
+        let kbps: Vec<f32> = h.iter().filter_map(|p| p.kbps).collect();
+        let target = self
+            .obs
+            .as_ref()
+            .and_then(|o| o.bitrate_kbps)
+            .map(|b| b as f32);
+        let dropped = l.dropped_pct;
+        let skipped_now = l.enc_skipped_pct;
+        let gpu = h.last().and_then(|p| p.gpu);
+        let enc = h.last().and_then(|p| p.enc);
+        let low_bitrate = match (target, kbps.last()) {
+            (Some(t), Some(k)) => *k < t * 0.75,
+            _ => false,
+        };
+        let (verdict, vtone, vline) = if dropped >= 2.0 || skipped_now.unwrap_or(0.0) >= 2.0 {
+            ("Rough", "bad", "Viewers are seeing stutter.")
+        } else if dropped >= 0.5 || skipped_now.unwrap_or(0.0) >= 0.5 || low_bitrate {
+            (
+                "Watch it",
+                "warn",
+                "A few problems; most viewers won't notice yet.",
+            )
+        } else {
+            ("All smooth", "good", "Viewers are getting a clean stream")
+        };
+        let outs: Vec<crate::obs::OutputInfo> = l
+            .outputs
+            .iter()
+            .filter(|o| o.total.unwrap_or(0) > 0)
+            .cloned()
+            .collect();
+        let worst = outs
+            .iter()
+            .filter(|o| o.label != "Recording" && o.label != "Replay buffer")
+            .filter_map(|o| match (o.skipped, o.total) {
+                (Some(s), Some(t)) if t > 0 && s > 0 => Some((o.platform_hint.clone(), s)),
+                _ => None,
+            })
+            .max_by_key(|x| x.1);
+        let dip = target.and_then(|t| kbps.iter().rposition(|k| *k < t * 0.75));
+        let message: Value = if dropped >= 0.5 {
+            let who = worst
+                .map(|(p, s)| {
+                    format!(
+                        "{} has dropped {} ({dropped:.1}%).",
+                        p.unwrap_or_else(|| "Your stream".into()),
+                        crate::util::count(s, "frame")
+                    )
+                })
+                .unwrap_or_else(|| format!("Your stream is dropping frames ({dropped:.1}%)."));
+            json!({"bold": who, "rest": "That's your upload, not your PC. If it keeps happening, lower the bitrate next time or use a cable instead of Wi-Fi."})
+        } else if skipped_now.unwrap_or(0.0) >= 0.5 {
+            json!({"bold": format!("OBS is skipping frames ({:.1}%).", skipped_now.unwrap_or(0.0)),
+                   "rest": "That's your PC: the encoder is falling behind because the game uses the whole GPU. Capping the game's frame rate helps."})
+        } else if let Some(i) = dip {
+            let ago = (kbps.len() - i) as f32;
+            let steady = kbps
+                .iter()
+                .rev()
+                .take(10)
+                .all(|k| target.map(|t| *k >= t * 0.85).unwrap_or(true));
+            json!({"bold": format!("Your bitrate dipped about {} ago.", crate::streamwatch::fmt_t(ago)),
+                   "rest": if steady { "It's steady again; nothing to do." } else { "If it keeps dipping, your upload is struggling: lower the bitrate a little next time." }})
+        } else {
+            Value::Null
+        };
+        let recent: Vec<f32> = kbps.iter().rev().take(30).cloned().collect();
+        let steady = match target {
+            _ if recent.len() < 5 => Value::Null,
+            Some(t) if recent.iter().all(|k| *k >= t * 0.85) => {
+                json!({"word": "Steady", "tone": "good"})
+            }
+            Some(_) => json!({"word": "Unsteady", "tone": "warn"}),
+            None => Value::Null,
+        };
+        let rec = l.rec.clone();
+        let outputs: Vec<Value> = outs
+            .iter()
+            .map(|o| {
+                let (d, t) = (o.skipped.unwrap_or(0), o.total.unwrap_or(0));
+                let pct = if t > 0 { d as f32 * 100.0 / t as f32 } else { 0.0 };
+                let is_rec = o.label == "Recording";
+                let sub = match (&rec, is_rec) {
+                    (Some(r), true) => format!(
+                        "{}{}",
+                        crate::streamwatch::fmt_t(r.seconds),
+                        r.kbps.map(|k| format!(" · about {:.0} Mbps", k / 1000.0)).unwrap_or_default()
+                    ),
+                    _ => format!("{d} {} · {pct:.2}%", if is_rec { "skipped" } else { "dropped" }),
+                };
+                json!({"name": o.platform_hint.clone().unwrap_or_else(|| o.label.clone()), "sub": sub, "good": pct < 0.5})
+            })
+            .collect();
+        let mut tiles = vec![
+            json!({"label": "Dropped (your internet)", "value": format!("{dropped:.2}%"), "warn": dropped >= 0.5}),
+            json!({"label": "Skipped (your PC)", "value": skipped_now.map(|v| format!("{v:.2}%")).unwrap_or_else(|| "–".into()), "warn": skipped_now.unwrap_or(0.0) >= 0.5}),
+        ];
+        if let Some(g) = gpu {
+            tiles.push(json!({"label": "GPU", "value": format!("{g:.0}%"), "warn": g >= 95.0}));
+        }
+        if let Some(e) = enc {
+            tiles.push(
+                json!({"label": "Encoder chip", "value": format!("{e:.0}%"), "warn": e >= 90.0}),
+            );
+        }
+        json!({
+            "live": true,
+            "clock": crate::streamwatch::fmt_t(l.elapsed),
+            "where": match self.current_game() { Some(g) => format!("{g} · {}", platforms_text(&self.st, " + ")), None => platforms_text(&self.st, " + ") },
+            "verdict": verdict, "vtone": vtone, "vline": vline,
+            "message": message,
+            "kbps": kbps.last().map(|k| format!("{k:.0}")).unwrap_or_else(|| "–".into()),
+            "series": kbps,
+            "target": target,
+            "steady": steady,
+            "outputs": outputs,
+            "paused": rec.as_ref().filter(|r| r.active && r.paused).map(|r| format!("Recording paused at {}", crate::streamwatch::fmt_t(r.seconds))),
+            "tiles": tiles,
+        })
+    }
+}
 
 /// Colour for a lost-frames percentage, on the same steps as the verdict:
 /// green under 0.5%, amber under 2%, red from 2%.
@@ -56,5 +286,55 @@ pub(super) fn loss_colour(pct: f32) -> Tone {
         Tone::Warn
     } else {
         Tone::Good
+    }
+}
+
+/// Does the bitrate in OBS fit? Only says "your upload" when it was tested.
+fn bitrate_line(
+    now: u32,
+    goal: Option<u32>,
+    kept: bool,
+    tested_upload: bool,
+    platform: &str,
+) -> Value {
+    let (ok, text, sub) = match goal {
+        // "Don't suggest again": your choice, so nothing to look at.
+        Some(g) if g < now && kept => (
+            true,
+            format!("{now} kbps, as you chose"),
+            format!("Preflight would use up to {g} kbps"),
+        ),
+        Some(g) if g < now => (
+            false,
+            format!("{now} kbps is too high"),
+            format!("Up to {g} kbps fits"),
+        ),
+        _ if tested_upload => (
+            true,
+            format!("{now} kbps fits your upload"),
+            format!("and {platform}'s limit"),
+        ),
+        _ => (
+            true,
+            format!("{now} kbps is within {platform}'s limit"),
+            "Your upload hasn't been tested".to_string(),
+        ),
+    };
+    json!({"ok": ok, "text": text, "sub": sub})
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_bitrate_line_claims_only_what_was_checked() {
+        let t = |now, goal, up| bitrate_line(now, goal, false, up, "Twitch")["text"].clone();
+        assert_eq!(t(9000, Some(4500), true), "9000 kbps is too high");
+        assert_eq!(t(4500, None, true), "4500 kbps fits your upload");
+        assert_eq!(t(6000, None, false), "6000 kbps is within Twitch's limit");
+        let kept = bitrate_line(9000, Some(4500), true, false, "Twitch");
+        assert_eq!(kept["text"], "9000 kbps, as you chose");
+        assert_eq!(kept["ok"], true);
     }
 }

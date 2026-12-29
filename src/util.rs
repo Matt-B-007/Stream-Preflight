@@ -37,9 +37,9 @@ pub struct Dirs {
 
 static DIRS: OnceLock<Dirs> = OnceLock::new();
 
-/// The folder name on Linux, as in the other apps: ~/.config/stream-preflight,
+/// The folder name, as in the other apps: ~/.config/stream-preflight,
 /// ~/.local/share/stream-preflight and ~/.local/state/stream-preflight.
-pub const LINUX_FOLDER: &str = "stream-preflight";
+pub const FOLDER: &str = "stream-preflight";
 
 /// (settings, data, logs) folders.
 fn base_folders() -> Option<(PathBuf, PathBuf, PathBuf)> {
@@ -49,71 +49,10 @@ fn base_folders() -> Option<(PathBuf, PathBuf, PathBuf)> {
         .map(|p| p.to_path_buf())
         .unwrap_or_else(|| b.home_dir().join(".local/state"));
     Some((
-        b.config_dir().join(LINUX_FOLDER),
-        b.data_dir().join(LINUX_FOLDER),
-        state.join(LINUX_FOLDER),
+        b.config_dir().join(FOLDER),
+        b.data_dir().join(FOLDER),
+        state.join(FOLDER),
     ))
-}
-
-/// Folders used by beta.8 and older on Linux. After the move they're links to the
-/// new folders, so going back to an older version still finds your settings.
-pub fn legacy_folders() -> Vec<(PathBuf, PathBuf)> {
-    let Some((config, data, _)) = base_folders() else {
-        return Vec::new();
-    };
-    let Some(b) = directories::BaseDirs::new() else {
-        return Vec::new();
-    };
-    let mut v = Vec::new();
-    for old in ["streampreflight", "streampreflightcheck"] {
-        v.push((b.config_dir().join(old), config.clone()));
-        v.push((b.data_dir().join(old), data.clone()));
-    }
-    v
-}
-
-/// Moves an old folder to its new place. With `link`, the old path becomes a
-/// link to the new folder. Nothing is ever deleted: if the move fails, it's
-/// copied and the old folder stays.
-pub fn move_folder(from: &std::path::Path, to: &std::path::Path, link: bool) -> bool {
-    let is_link = std::fs::symlink_metadata(from)
-        .map(|m| m.file_type().is_symlink())
-        .unwrap_or(false);
-    if is_link || !from.is_dir() || to.exists() {
-        return false;
-    }
-    if let Some(parent) = to.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    let moved = std::fs::rename(from, to).is_ok();
-    if !moved {
-        if copy_dir(from, to).is_err() {
-            return false;
-        }
-        return true;
-    }
-    if link {
-        let _ = std::os::unix::fs::symlink(to, from);
-    }
-    true
-}
-
-/// Moves files from the old logs folder (inside the data folder) to the new one.
-pub fn move_logs(old_logs: &std::path::Path, new_logs: &std::path::Path) {
-    if old_logs == new_logs || !old_logs.is_dir() {
-        return;
-    }
-    let _ = std::fs::create_dir_all(new_logs);
-    if let Ok(rd) = std::fs::read_dir(old_logs) {
-        for e in rd.flatten() {
-            let t = new_logs.join(e.file_name());
-            if !t.exists() && std::fs::rename(e.path(), &t).is_err() {
-                let _ = std::fs::copy(e.path(), &t);
-            }
-        }
-    }
-    // Only removed when empty.
-    let _ = std::fs::remove_dir(old_logs);
 }
 
 pub fn dirs() -> &'static Dirs {
@@ -122,15 +61,6 @@ pub fn dirs() -> &'static Dirs {
             let t = std::env::temp_dir().join("StreamPreflight");
             (t.join("config"), t.join("data"), t.join("logs"))
         });
-        // Linux: beta.8 and older used ~/.config/streampreflight and
-        // ~/.local/share/streampreflight (and logs inside the data folder).
-        for (old, new) in legacy_folders() {
-            let newest = old.ends_with("streampreflight");
-            if move_folder(&old, &new, newest) {
-                log::info!("Moved Preflight's folder to its new place");
-            }
-        }
-        move_logs(&data.join("logs"), &logs);
         let reports = data.join("reports");
         let previews = data.join("previews");
         let tests = data.join("tests");
@@ -191,6 +121,12 @@ pub fn host_name() -> Option<String> {
         .ok()
         .map(|s| s.trim().to_string());
     h.filter(|s| !s.is_empty() && s != "localhost")
+}
+
+/// "1 frame", "2 frames": a count and its noun, for words that just add an s.
+pub fn count(n: impl TryInto<u64>, noun: &str) -> String {
+    let n = n.try_into().unwrap_or(0);
+    format!("{n} {noun}{}", if n == 1 { "" } else { "s" })
 }
 
 /// Removes things that identify the person or the PC from text that may end up
@@ -812,20 +748,6 @@ pub fn fmt_bytes(b: u64) -> String {
     }
 }
 
-fn copy_dir(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
-    std::fs::create_dir_all(to)?;
-    for e in std::fs::read_dir(from)? {
-        let e = e?;
-        let t = to.join(e.file_name());
-        if e.file_type()?.is_dir() {
-            copy_dir(&e.path(), &t)?;
-        } else {
-            std::fs::copy(e.path(), t)?;
-        }
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -921,6 +843,13 @@ mod tests {
         assert_eq!(sc("jordan@battlestation:~$"), "<user>@<host>:~$");
         assert_eq!(sc("mac aabb.ccdd.eeff"), "mac <mac>");
         assert_eq!(sc("size 1234.5678.9012"), "size 1234.5678.9012");
+    }
+
+    #[test]
+    fn counts_agree_with_their_noun() {
+        assert_eq!(count(0u32, "frame"), "0 frames");
+        assert_eq!(count(1u32, "frame"), "1 frame");
+        assert_eq!(count(21u64, "frame"), "21 frames");
     }
 
     #[test]

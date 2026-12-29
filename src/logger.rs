@@ -49,11 +49,14 @@ impl Log for Logger {
         let target = r.target();
         // Only keep our own lines plus warnings from libraries.
         // The crate name (it was stream_preflight_check before the rename).
-        let ours = target.starts_with(env!("CARGO_CRATE_NAME"));
+        let ours = is_ours(target);
         if !ours && r.level() > Level::Warn {
             return;
         }
         let comp = target.rsplit("::").next().unwrap_or(target);
+        if r.level() <= Level::Warn {
+            tally(r.level(), comp, &crate::util::scrub(&r.args().to_string()));
+        }
         let line = crate::util::scrub(&format!(
             "{} {:5} [{}] {}",
             chrono::Local::now().format("%H:%M:%S%.3f"),
@@ -90,6 +93,160 @@ impl Log for Logger {
             let _ = f.flush();
         }
     }
+}
+
+/// Lines worth keeping at every level: Preflight's own modules, and the
+/// short names it tags some lines with.
+fn is_ours(target: &str) -> bool {
+    target.starts_with(env!("CARGO_CRATE_NAME"))
+        || matches!(target, "obs" | "games" | "window" | "step")
+}
+
+// ---------------------------------------------------------------------------
+// Warnings and errors, counted: one that repeats every second shows once in a
+// report, with how often and when.
+
+#[derive(Clone, Debug)]
+pub struct Trouble {
+    pub level: Level,
+    pub comp: String,
+    pub text: String,
+    pub count: u32,
+    pub first: String,
+    pub last: String,
+}
+
+/// Different messages kept.
+const MAX_TROUBLE: usize = 60;
+
+static TROUBLE: Mutex<Vec<Trouble>> = Mutex::new(Vec::new());
+
+/// The message with its numbers taken out, so "took 210 ms" and "took 340 ms"
+/// count as the same thing.
+fn shape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut num = false;
+    for c in s.chars() {
+        if c.is_ascii_digit() {
+            if !num {
+                out.push('#');
+            }
+            num = true;
+        } else {
+            num = false;
+            out.push(c);
+        }
+    }
+    out
+}
+
+fn tally(level: Level, comp: &str, text: &str) {
+    let now = chrono::Local::now().format("%H:%M:%S").to_string();
+    let Ok(mut v) = TROUBLE.lock() else { return };
+    let key = shape(text);
+    if let Some(t) = v
+        .iter_mut()
+        .find(|t| t.level == level && t.comp == comp && shape(&t.text) == key)
+    {
+        t.count += 1;
+        t.last = now;
+        t.text = text.to_string();
+    } else if v.len() < MAX_TROUBLE {
+        v.push(Trouble {
+            level,
+            comp: comp.to_string(),
+            text: text.to_string(),
+            count: 1,
+            first: now.clone(),
+            last: now,
+        });
+    }
+}
+
+/// This session's warnings and errors, errors first, then the most frequent.
+pub fn troubles() -> Vec<Trouble> {
+    let mut v = TROUBLE.lock().map(|v| v.clone()).unwrap_or_default();
+    v.sort_by_key(|t| (t.level, std::cmp::Reverse(t.count)));
+    v
+}
+
+// ---------------------------------------------------------------------------
+// The last things done in the window, so a report says how to get there again.
+
+/// Steps kept.
+const MAX_STEPS: usize = 80;
+
+static STEPS: Mutex<VecDeque<String>> = Mutex::new(VecDeque::new());
+
+/// One click, page change or automatic move. Never pass typed text here.
+pub fn step(what: &str) {
+    let what = crate::util::scrub(what);
+    if let Ok(mut v) = STEPS.lock() {
+        if v.len() >= MAX_STEPS {
+            v.pop_front();
+        }
+        v.push_back(format!(
+            "{} {what}",
+            chrono::Local::now().format("%H:%M:%S")
+        ));
+    }
+    log::info!(target: "step", "{what}");
+}
+
+pub fn steps() -> Vec<String> {
+    STEPS
+        .lock()
+        .map(|v| v.iter().cloned().collect())
+        .unwrap_or_default()
+}
+
+/// A message from the window itself (Qt or a page's QML). Repeats are counted,
+/// and only the 1st, 10th, 100th… goes to the log.
+/// level: 0 = information, 1 = warning, 2 = error.
+pub fn window_message(level: i32, text: &str) {
+    let text = crate::util::scrub(text);
+    if level > 0
+        && let Ok(mut v) = TROUBLE.lock()
+        && let Some(t) = v
+            .iter_mut()
+            .find(|t| t.comp == "window" && shape(&t.text) == shape(&text))
+    {
+        let next = t.count + 1;
+        if !is_power_of_ten(next) {
+            t.count = next;
+            t.last = chrono::Local::now().format("%H:%M:%S").to_string();
+            return;
+        }
+    }
+    match level {
+        0 => log::debug!(target: "window", "{text}"),
+        1 => log::warn!(target: "window", "{text}"),
+        _ => log::error!(target: "window", "{text}"),
+    }
+}
+
+fn is_power_of_ten(mut n: u32) -> bool {
+    while n >= 10 && n.is_multiple_of(10) {
+        n /= 10;
+    }
+    n == 1
+}
+
+/// What the window runs on (Qt version, style, screens), set once by the window.
+pub static WINDOW_INFO: Mutex<String> = Mutex::new(String::new());
+
+/// The last `n` lines of a log file from this or an earlier session.
+pub fn file_tail(name: &str, n: usize) -> Vec<String> {
+    let p = crate::util::dirs().logs.join(name);
+    let Ok(b) = std::fs::read(p) else {
+        return Vec::new();
+    };
+    let t = String::from_utf8_lossy(&b);
+    let all: Vec<&str> = t.lines().collect();
+    all[all.len().saturating_sub(n)..]
+        .iter()
+        .map(|l| l.to_string())
+        .collect()
 }
 
 pub fn init() {
@@ -234,6 +391,7 @@ pub fn activity(s: &str) {
 }
 
 pub fn install_crash_handler() {
+    install_native_crash_handler();
     let default = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         let what = LAST_ACTIVITY.lock().map(|g| g.clone()).unwrap_or_default();
@@ -268,6 +426,81 @@ pub fn install_crash_handler() {
         log::error!("Crash in thread {thread} at {loc}: {msg}");
         default(info);
     }));
+}
+
+// A crash inside Qt or a driver never reaches Rust's handler above. This one
+// notes the signal and where in which library it happened, then lets the
+// system finish as usual (coredumpctl still gets its copy).
+
+static NATIVE_FILE: OnceLock<std::ffi::CString> = OnceLock::new();
+
+const NATIVE_HEAD: &str = concat!(
+    "Stream Preflight crash (outside Rust: Qt, a driver or a library)\nversion: ",
+    env!("CARGO_PKG_VERSION"),
+    "\nsignal: "
+);
+
+extern "C" fn on_fatal(sig: libc::c_int) {
+    // Only signal-safe calls (backtrace was loaded in advance).
+    unsafe {
+        if let Some(p) = NATIVE_FILE.get() {
+            let fd = libc::open(
+                p.as_ptr(),
+                libc::O_CREAT | libc::O_WRONLY | libc::O_TRUNC,
+                0o600 as libc::c_uint,
+            );
+            if fd >= 0 {
+                let put = |s: &str| {
+                    libc::write(fd, s.as_ptr().cast(), s.len());
+                };
+                put(NATIVE_HEAD);
+                put(match sig {
+                    libc::SIGSEGV => "SIGSEGV (bad memory access)",
+                    libc::SIGABRT => "SIGABRT (stopped itself)",
+                    libc::SIGBUS => "SIGBUS (bad memory access)",
+                    libc::SIGFPE => "SIGFPE (bad arithmetic)",
+                    _ => "SIGILL (bad instruction)",
+                });
+                put("\nwhere (innermost first):\n");
+                let mut frames = [std::ptr::null_mut::<libc::c_void>(); 48];
+                let n = libc::backtrace(frames.as_mut_ptr(), frames.len() as libc::c_int);
+                libc::backtrace_symbols_fd(frames.as_ptr(), n, fd);
+                libc::close(fd);
+            }
+        }
+        // The handler was reset to the default: this ends the program normally
+        // for this signal, core dump included.
+        libc::raise(sig);
+    }
+}
+
+fn install_native_crash_handler() {
+    let path = crate::util::dirs()
+        .logs
+        .join(format!("crash-{}-native.txt", crate::util::now_stamp()));
+    use std::os::unix::ffi::OsStrExt;
+    let Ok(path) = std::ffi::CString::new(path.as_os_str().as_bytes()) else {
+        return;
+    };
+    let _ = NATIVE_FILE.set(path);
+    unsafe {
+        // The first call loads a library, which isn't safe inside a handler.
+        let mut warm = [std::ptr::null_mut::<libc::c_void>(); 2];
+        libc::backtrace(warm.as_mut_ptr(), 2);
+        let mut a: libc::sigaction = std::mem::zeroed();
+        a.sa_sigaction = on_fatal as extern "C" fn(libc::c_int) as libc::sighandler_t;
+        a.sa_flags = libc::SA_ONSTACK | libc::SA_RESETHAND | libc::SA_NODEFER;
+        libc::sigemptyset(&mut a.sa_mask);
+        for sig in [
+            libc::SIGSEGV,
+            libc::SIGABRT,
+            libc::SIGBUS,
+            libc::SIGFPE,
+            libc::SIGILL,
+        ] {
+            libc::sigaction(sig, &a, std::ptr::null_mut());
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -450,6 +683,35 @@ mod tests {
             "session 3"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn tagged_lines_are_kept() {
+        // Up to beta.18 these two were dropped, so no report ever had them.
+        for t in ["obs", "games", "window", "step", module_path!()] {
+            assert!(is_ours(t), "{t}");
+        }
+        assert!(!is_ours("zbus::connection"));
+    }
+
+    #[test]
+    fn repeated_warnings_are_counted_once() {
+        for ms in [210, 340, 505] {
+            tally(Level::Warn, "test-tally", &format!("took {ms} ms"));
+        }
+        tally(Level::Warn, "test-tally", "something else");
+        let v: Vec<_> = troubles()
+            .into_iter()
+            .filter(|t| t.comp == "test-tally")
+            .collect();
+        assert_eq!(v.len(), 2);
+        assert_eq!((v[0].count, v[0].text.as_str()), (3, "took 505 ms"));
+    }
+
+    #[test]
+    fn only_some_repeats_reach_the_log() {
+        let logged: Vec<u32> = (1..=1000).filter(|n| is_power_of_ten(*n)).collect();
+        assert_eq!(logged, [1, 10, 100, 1000]);
     }
 
     #[test]

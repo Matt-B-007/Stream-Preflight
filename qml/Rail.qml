@@ -31,9 +31,15 @@ Rectangle {
                 Accessible.role: Accessible.PageTab
                 Accessible.name: modelData.name
                 Accessible.selected: modelData.here
-                QQC2.ToolTip.visible: hovered
-                QQC2.ToolTip.delay: 600
-                QQC2.ToolTip.text: modelData.name + ": " + modelData.what + " (Alt+" + modelData.key + ")"
+                // Beside the rail, so it never covers the next button.
+                QQC2.ToolTip {
+                    parent: item
+                    visible: item.hovered
+                    delay: 600
+                    text: item.modelData.what + " (Alt+" + item.modelData.key + ")"
+                    x: item.width + 12
+                    y: (item.height - height) / 2
+                }
                 onClicked: Store.act("nav", modelData.id)
                 background: Rectangle {
                     radius: 10

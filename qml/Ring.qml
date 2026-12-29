@@ -8,6 +8,8 @@ Item {
     property var value: null
     property string word: ""
     property real size: 132
+    // Something important is left to fix: never green.
+    property bool warn: false
     implicitWidth: size
     implicitHeight: size
     Accessible.role: Accessible.Graphic
@@ -16,7 +18,7 @@ Item {
         id: cv
         anchors.fill: parent
         property color track: Theme.alpha(Theme.text, 0.08)
-        property color col: ring.value === null ? Theme.muted : Theme.scoreColor(ring.value)
+        property color col: ring.value === null ? Theme.muted : (ring.warn && ring.value >= 75 ? Theme.warn : Theme.scoreColor(ring.value))
         onColChanged: requestPaint()
         onTrackChanged: requestPaint()
         Connections { target: ring; function onValueChanged() { cv.requestPaint() } }

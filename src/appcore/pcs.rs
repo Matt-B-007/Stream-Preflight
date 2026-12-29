@@ -2,6 +2,7 @@
 //! Two PCs: roles, paired mode and the two-PC settings cards.
 
 use super::*;
+use serde_json::{Value, json};
 
 impl App {
     pub(super) fn role(&self) -> crate::twopc::Role {
@@ -69,7 +70,13 @@ impl App {
                     i.options
                         .iter()
                         .find(|o| o.suggested)
-                        .map(|o| o.name.clone())
+                        .map(|o| match o.changes.as_slice() {
+                            // "Bicubic" alone doesn't say which setting.
+                            [c] if o.name.split_whitespace().count() <= 3 => {
+                                format!("Set {} to {}", c.setting, c.to)
+                            }
+                            _ => o.name.clone(),
+                        })
                         .unwrap_or_else(|| i.title.clone())
                 })
                 .take(8)
@@ -311,6 +318,22 @@ impl App {
             return ss.fixes.clone();
         }
         Vec::new()
+    }
+
+    /// "On your gaming PC": what the paired PC has left to fix, or null.
+    pub(super) fn peer_fixes_card(&self) -> Value {
+        let fixes = self.peer_fixes();
+        // The streaming PC only sends OBS fixes; a gaming PC that reads that
+        // OBS itself already lists them.
+        let same = self.role() == crate::twopc::Role::Gaming && self.obs_connected();
+        if fixes.is_empty() || same {
+            return Value::Null;
+        }
+        let which = match self.role() {
+            crate::twopc::Role::Gaming => "streaming",
+            _ => "gaming",
+        };
+        json!({"title": format!("On your {which} PC"), "rows": fixes})
     }
 
     pub(super) fn unpair(&mut self) {

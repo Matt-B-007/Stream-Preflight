@@ -43,7 +43,7 @@ ColumnLayout {
         Body { text: "Something wrong?"; strong: true; size: 16; color: Theme.text }
         Body { text: "A report has your settings and measurements, with names, folders and IDs taken out. You see it before anything is sent."; Layout.fillWidth: true }
         RowLayout {
-            GlowButton { text: "Send a report"; onClicked: Store.act("open_report", "From Help") }
+            GlowButton { text: "Report a problem"; onClicked: Store.act("open_report", "From Help") }
             SoftButton { text: "Take the tour"; onClicked: Store.act("tour", "start") }
             SoftButton { text: "Keyboard shortcuts"; onClicked: Store.act("shortcuts", true) }
         }

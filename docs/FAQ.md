@@ -53,6 +53,16 @@ Updates come from the AUR, so your AUR helper installs them with the rest of you
 **I installed beta.14 or earlier with the one-line command.**
 That copy can't update to beta.15 or later, which need Qt. Run `stream-preflight --uninstall` (your settings and history stay), then `paru -S stream-preflight-bin`.
 
+**I used beta.8 or earlier. Where are my settings?**
+Those versions used folders named `streampreflight`, and since beta.21 they aren't moved for you. If you've run beta.9 to beta.20 since then, it's already done. Otherwise close Preflight and rename them before you open the new version:
+
+```sh
+mv ~/.config/streampreflight ~/.config/stream-preflight
+mv ~/.local/share/streampreflight ~/.local/share/stream-preflight
+```
+
+If a new folder already exists, check that it holds nothing you want to keep and remove it first.
+
 **How do I remove it?**
 With your package manager: `sudo pacman -R stream-preflight-bin` (or `stream-preflight`). Your settings and history in your home folder stay; delete `~/.config/stream-preflight` and `~/.local/share/stream-preflight` to remove them too.
 

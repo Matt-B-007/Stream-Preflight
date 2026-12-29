@@ -21,7 +21,7 @@ Every change has to keep these:
 ## Where things are
 
 - `src/` (most of it): the logic. Tests, measurements, the OBS connection, the checks and the fixes.
-- `src/appcore/`: the app's state and actions. Each tick it hands the window one JSON snapshot (`snap.rs`, `snap2.rs`); every click comes back as a named action (`act.rs`).
+- `src/appcore/`: the app's state and actions. Each tick it hands the window one JSON snapshot (`snap.rs` puts it together; each page builds its part in its own file, such as `deck.rs` or `fixes.rs`); every click comes back as a named action (`act.rs`).
 - `src/gui/` and `qml/`: the window, Kirigami on Qt 6 through cxx-qt. QML only lays things out; it doesn't decide anything.
 
 Stream Preflight is made for CachyOS only, so there's no code for other systems: don't add `#[cfg(windows)]` or macOS branches.

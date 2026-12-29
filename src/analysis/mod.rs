@@ -103,7 +103,7 @@ pub struct Analysis {
     pub recommended_output: String,
     /// "Your recommended OBS settings": one row per setting.
     pub recommended: Vec<RecRow>,
-    /// "Your setup": OBS and game, now vs suggested, in plain words.
+    /// Details: OBS and game, now vs suggested, in plain words.
     pub setup: SetupView,
     /// Short verdict for the readiness score, e.g. "Good to stream".
     pub verdict: String,
@@ -182,6 +182,7 @@ pub fn impact_of(id: &str) -> &'static str {
         "downscale" => "Sharper text and HUD",
         "bitrate_network" | "net_unsteady" => "Stops buffering for viewers",
         "bitrate_platform" => "The platform accepts your stream",
+        "bitrate_past" => "Stops dropped frames",
         "no_game_audio" => "Viewers hear the game",
         "double_desktop_audio" => "Game sound heard once, without echo",
         "audio_balance" | "mic_quiet" => "Viewers hear you clearly",
@@ -195,6 +196,37 @@ pub fn impact_of(id: &str) -> &'static str {
         "heat" => "No slowdowns from heat",
         "hogs" => "More bandwidth and CPU for the stream",
         _ => "Better stream",
+    }
+}
+
+/// The change to make, in words that stand on their own: Fixes' headline, and
+/// the same line on the Deck. An option's own name leans on the text around it
+/// ("Set it to 2 seconds").
+pub fn change_title(issue: &str, o: &Opt) -> String {
+    let n = o.name.trim_end_matches('.');
+    match (issue, o.id.as_str()) {
+        ("bitrate_platform" | "bitrate_past", _) => {
+            n.replacen("Lower to", "Lower your bitrate to", 1)
+        }
+        ("bitrate_network", _) => format!("Lower your bitrate to {n}"),
+        ("downscale", _) => format!("Set the downscale filter to {n}"),
+        ("rate_control", _) => "Set the rate control to CBR".into(),
+        ("keyframes", _) => n.replacen("Set it", "Set the keyframe interval", 1),
+        ("audio_bitrate", _) => n.replacen("Set it", "Set your audio bitrate", 1),
+        ("sample_rate", _) => n.replacen("Use", "Set the sample rate to", 1),
+        ("preset", "veryfast") => n.replacen("veryfast", "the veryfast preset", 1),
+        ("preset", "balanced") => "Use the Balanced or Quality preset".into(),
+        ("rec_format", _) => format!("Record in {n}"),
+        ("rec_encoder", "faster") => n.replacen("Keep it", "Keep the recording", 1),
+        ("multitrack", "keep") => "Keep Enhanced Broadcasting on".into(),
+        ("multitrack", "off") => "Turn off Enhanced Broadcasting".into(),
+        ("cpu_encodes", _) => "Move the CPU encodes to your GPU encoder".into(),
+        ("double_desktop_audio", "mute") => "Mute or remove one Desktop Audio".into(),
+        ("double_desktop_audio", "keep") => "Keep both Desktop Audio sources".into(),
+        ("display_capture", "dnd") => "Keep the screen capture, turn on Do Not Disturb".into(),
+        ("hogs", _) => "Pause or close other programs while you stream".into(),
+        (_, id) if id.starts_with("h_") && !n.starts_with("Set ") => format!("Set {n}"),
+        _ => n.to_string(),
     }
 }
 
@@ -214,6 +246,7 @@ pub fn goal_of(id: &str) -> Option<&'static str> {
         "resolution_bitrate" => "Match the picture size to your bitrate",
         "bitrate_network" | "net_unsteady" => "Stop buffering for viewers",
         "bitrate_platform" => "Use a bitrate the platform accepts",
+        "bitrate_past" => "Stop your internet dropping frames",
         "bitrate_effects" => "Keep busy scenes from turning blocky",
         "multistream" => "Lighten the load of streaming to several places",
         "no_game_audio" => "Let viewers hear the game",
@@ -273,16 +306,6 @@ pub enum Place {
     Pc,
 }
 
-impl Place {
-    pub fn label(self) -> &'static str {
-        match self {
-            Place::Obs => "In OBS",
-            Place::Game => "In your game",
-            Place::Pc => "On your PC",
-        }
-    }
-}
-
 pub fn place_of(id: &str) -> Place {
     match id {
         "gpu_maxed" | "gpu_maybe" | "gpu_near" | "bitrate_effects" | "cpu_high" => Place::Game,
@@ -322,15 +345,17 @@ pub fn nvenc_preset_words(busy_game: Option<&str>, all_busy: bool) -> String {
     }
 }
 
-struct Ctx<'a> {
-    st: &'a Settings,
-    hw: Option<&'a HardwareInfo>,
-    games: &'a [GameResult],
-    obs: Option<&'a ObsSnapshot>,
-    net: Option<&'a NetResult>,
-    test: Option<&'a TestResult>,
+pub struct Ctx<'a> {
+    pub st: &'a Settings,
+    pub hw: Option<&'a HardwareInfo>,
+    pub games: &'a [GameResult],
+    pub obs: Option<&'a ObsSnapshot>,
+    pub net: Option<&'a NetResult>,
+    pub test: Option<&'a TestResult>,
     /// The user changed the game's heavy settings since the test.
-    gpu_changed: bool,
+    pub gpu_changed: bool,
+    /// The last stream, if it lost frames to the internet.
+    pub past: Option<PastUpload>,
 }
 
 impl Ctx<'_> {
@@ -577,7 +602,7 @@ pub fn analyze(
     test: Option<&TestResult>,
     gpu_changed: bool,
 ) -> Analysis {
-    let c = Ctx {
+    let inputs = Ctx {
         st,
         hw,
         games,
@@ -585,24 +610,41 @@ pub fn analyze(
         net,
         test,
         gpu_changed,
+        past: None,
     };
+    analyze_all(&inputs)
+}
+
+/// The last stream lost frames to the internet: what it was set to, and the
+/// bitrate that would have fitted. History and Fixes both use this number.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PastUpload {
+    pub set_kbps: u32,
+    pub fits_kbps: u32,
+    /// Share of frames dropped, 0 to 1.
+    pub dropped: f32,
+}
+
+/// Everything the checks look at, with the last stream too.
+pub fn analyze_all(c: &Ctx) -> Analysis {
+    let (st, obs, test) = (c.st, c.obs, c.test);
     let mut a = Analysis::default();
     let mut issues: Vec<Issue> = Vec::new();
 
-    encoder(&c, &mut a, &mut issues);
-    stream_quality(&c, &mut a, &mut issues);
-    recording(&c, &mut a, &mut issues);
-    network(&c, &mut a, &mut issues);
-    game_load(&c, &mut a, &mut issues);
-    picture_quality(&c, &mut a, &mut issues);
-    encode_budget(&c, &mut a, &mut issues);
-    multistream(&c, &mut a, &mut issues);
-    audio(&c, &mut a, &mut issues);
-    audio_settings(&c, &mut issues);
-    hardware_and_heat(&c, &mut a, &mut issues);
-    scene(&c, &mut a, &mut issues);
-    background(&c, &mut issues);
-    two_pc(&c, &mut issues);
+    encoder(c, &mut a, &mut issues);
+    stream_quality(c, &mut a, &mut issues);
+    recording(c, &mut a, &mut issues);
+    network(c, &mut a, &mut issues);
+    game_load(c, &mut a, &mut issues);
+    picture_quality(c, &mut a, &mut issues);
+    encode_budget(c, &mut a, &mut issues);
+    multistream(c, &mut a, &mut issues);
+    audio(c, &mut a, &mut issues);
+    audio_settings(c, &mut issues);
+    hardware_and_heat(c, &mut a, &mut issues);
+    scene(c, &mut a, &mut issues);
+    background(c, &mut issues);
+    two_pc(c, &mut issues);
     // Two PCs: the encoder isn't on the gaming PC, so "leave room for the
     // encoder" advice doesn't apply; on the streaming PC the game isn't here.
     match crate::twopc::Role::from_str(&st.pc_role) {
@@ -654,19 +696,18 @@ pub fn analyze(
         .count();
     a.headline = match (a.score, fixes) {
         (90..=100, 0) => "Ready to go live".into(),
-        (_, 0) if unknown > 0 => format!(
-            "{unknown} check{} couldn't run yet",
-            if unknown == 1 { "" } else { "s" }
-        ),
+        (_, 0) if unknown > 0 => {
+            format!("{} couldn't run yet", crate::util::count(unknown, "check"))
+        }
         (_, 0) => "Almost ready".into(),
         (90..=100, _) => "Almost ready".into(),
         (s, n) if s >= 70 => format!(
-            "Nearly there. {n} issue{} to look at",
-            if n == 1 { "" } else { "s" }
+            "Nearly there. {} to look at",
+            crate::util::count(n, "issue")
         ),
         (_, n) => format!(
-            "Not quite ready. {n} issue{} to look at",
-            if n == 1 { "" } else { "s" }
+            "Not quite ready. {} to look at",
+            crate::util::count(n, "issue")
         ),
     };
     a.summary = if test.is_none() {
@@ -674,8 +715,8 @@ pub fn analyze(
     } else {
         "Based on your last full test and scan.".into()
     };
-    a.recommended = recommended(&c, &a);
-    a.setup = setup_view(&c, &a, &issues);
+    a.recommended = recommended(c, &a);
+    a.setup = setup_view(c, &a, &issues);
     let open: Vec<&Issue> = issues
         .iter()
         .filter(|i| !st.kept_issues.contains(&i.id))
@@ -709,7 +750,7 @@ pub fn analyze(
     a
 }
 
-/// "Your setup" as plain text to paste into Discord. Only settings and
+/// Details as plain text to paste into Discord. Only settings and
 /// numbers: no names, paths, scene names, keys or passwords.
 pub fn setup_text(a: &Analysis) -> String {
     let mut t = String::new();
@@ -735,7 +776,7 @@ pub fn setup_text(a: &Analysis) -> String {
             let tag = match r.tag {
                 Tag::Change => "CHANGE",
                 Tag::Optional => "optional",
-                Tag::Kept => "kept as is",
+                Tag::Kept => "not suggested",
                 Tag::Unknown => "unknown",
                 Tag::Keep => "ok",
             };
@@ -765,19 +806,24 @@ pub fn setup_text(a: &Analysis) -> String {
     t
 }
 
+/// How a test ran, in the same words on every page (Deck, Test, reports).
+pub fn ran_text(smooth: Option<u8>) -> &'static str {
+    match smooth {
+        None => "Not tested yet",
+        Some(90..) => "Your stream ran smoothly",
+        Some(70..=89) => "Your stream mostly ran smoothly",
+        Some(45..=69) => "Your stream stuttered at times",
+        Some(_) => "Your stream stuttered a lot",
+    }
+}
+
 /// One sentence: how the stream ran, then what's left to change.
 pub fn verdict_text(smooth: Option<u8>, important: usize, optional: usize) -> String {
-    let ran = match smooth {
-        None => "Not tested yet".to_string(),
-        Some(90..=100) => "Your stream ran smoothly".into(),
-        Some(70..=89) => "Your stream mostly ran smoothly".into(),
-        Some(45..=69) => "Your stream stuttered at times".into(),
-        Some(_) => "Your stream stuttered a lot".into(),
-    };
+    let ran = ran_text(smooth);
     let left = match (important, optional) {
         (0, 0) => "nothing to change".to_string(),
-        (0, o) => format!("{o} optional improvement{}", if o == 1 { "" } else { "s" }),
-        (i, _) => format!("{i} change{} will help", if i == 1 { "" } else { "s" }),
+        (0, o) => crate::util::count(o, "optional improvement"),
+        (i, _) => format!("{} will help", crate::util::count(i, "change")),
     };
     format!("{ran}. {}{}.", left[..1].to_uppercase(), &left[1..])
 }

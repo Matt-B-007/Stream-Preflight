@@ -27,7 +27,7 @@ paru -S stream-preflight       # or build it from source
 
 The `-bin` package checks the release's signature against the maintainer's keys before it installs. Both pull in Qt 6 and Kirigami (KDE's toolkit, which the window is built with). For KDE's own look on buttons and menus, also install `qqc2-desktop-style` (Plasma usually has it already). The PKGBUILDs live in [`packaging/aur`](packaging/aur).
 
-**Installed beta.14 or earlier with the old one-line command?** Remove that copy first (your settings and history stay), then install from the AUR:
+**Installed beta.14 or earlier with the old one-line command?** Remove that copy first (your settings and history stay from beta.9 on; for older ones see the [FAQ](docs/FAQ.md)), then install from the AUR:
 
 ```sh
 stream-preflight --uninstall
@@ -57,7 +57,7 @@ Your AUR helper installs updates with the rest of your system (for example `paru
 | `stream-preflight --version` | Prints the version |
 | `stream-preflight --self-test` | Checks that the program and its files are in order (`--quick` for the short version) |
 | `stream-preflight --report` | Saves a bug report (same privacy rules as the app) and prints where |
-| `stream-preflight --uninstall` | Removes a copy installed by the old one-line installer, keeping settings (`--delete-settings` removes those too). Asks first; `--yes` skips the question. An AUR install is removed with pacman instead (`sudo pacman -R stream-preflight-bin`) |
+| `stream-preflight --uninstall` | Removes a copy that pacman didn't install, keeping settings (`--delete-settings` removes those too). Asks first; `--yes` skips the question. An AUR install is removed with pacman instead (`sudo pacman -R stream-preflight-bin`) |
 | `stream-preflight --help` | Lists these options |
 
 Only one window opens at a time: starting Stream Preflight again brings the open window to the front.
@@ -108,7 +108,7 @@ Help, What's new, the tour and Report a problem are in the **?** menu, top right
 | Logs (1 MB per file, 3 kept) and crash notes | `~/.local/state/stream-preflight` |
 | The program | `/usr/bin/stream-preflight` (from the AUR package) |
 
-Versions up to beta.8 used `~/.config/streampreflight` and `~/.local/share/streampreflight`; they're moved automatically, and the old names become links so an older version still finds your settings. Preflight keeps its data in `~/.local/share` rather than `~/.cache` because history is worth keeping. Versions up to beta.14 put the program in `~/.local/bin`; `stream-preflight --uninstall` removes such a copy.
+Preflight keeps its data in `~/.local/share` rather than `~/.cache` because history is worth keeping. Versions up to beta.14 put the program in `~/.local/bin`; `stream-preflight --uninstall` removes such a copy.
 
 ## Privacy
 

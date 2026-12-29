@@ -41,13 +41,6 @@ pub fn autostart_file() -> Option<std::path::PathBuf> {
     Some(cfg.join(format!("autostart/{APP_ID}.desktop")))
 }
 
-/// The program to start at login: the installed copy if there is one.
-fn login_exe() -> Option<std::path::PathBuf> {
-    crate::install::target()
-        .filter(|t| t.exists())
-        .or_else(|| std::env::current_exe().ok())
-}
-
 /// Turns "Start at login" on or off. Writes or removes Preflight's own
 /// autostart entry only. `tray` starts it in the tray, with no window.
 pub fn set_autostart(on: bool, tray: bool) -> Result<(), String> {
@@ -56,7 +49,7 @@ pub fn set_autostart(on: bool, tray: bool) -> Result<(), String> {
         let _ = std::fs::remove_file(&f);
         return Ok(());
     }
-    let exe = login_exe().ok_or("Couldn't find the program")?;
+    let exe = std::env::current_exe().map_err(|e| format!("Couldn't find the program: {e}"))?;
     let es = exe.to_string_lossy();
     let quoted = if es.contains(' ') {
         format!("\"{es}\"")
@@ -101,14 +94,6 @@ pub fn ensure() -> bool {
     }
     // A package (AUR) installs its own menu entry and icons in /usr/share.
     if crate::update::managed_install().is_some() {
-        return false;
-    }
-    // An installed copy owns the menu entry; a downloaded copy run from
-    // somewhere else doesn't take it over.
-    if let Some(t) = crate::install::target()
-        && t.exists()
-        && exe.canonicalize().ok() != t.canonicalize().ok()
-    {
         return false;
     }
     let Some(base) = data_home() else {

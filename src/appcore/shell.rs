@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The frame around every screen: sidebar, top status bar, banners and toasts, and the next step for Ctrl+Enter.
 
+use super::deck::GoState;
 use super::*;
 
 impl App {
     pub(super) fn go(&mut self, s: Screen) {
-        if self.screen == Screen::Preflight && s != Screen::Preflight {
+        if self.screen == Screen::TestAndFixes && s != Screen::TestAndFixes {
             self.stop_watching_if_idle();
         }
         self.screen = s;
@@ -13,14 +14,14 @@ impl App {
     }
 
     pub(super) fn set_step(&mut self, n: u8) {
-        if self.step == 2 && n != 2 {
+        if self.step == STEP_TEST && n != STEP_TEST {
             self.stop_watching_if_idle();
         }
-        if n != 4 && self.returning {
+        if n != STEP_DONE && self.returning {
             self.returning = false;
         }
         let not_started = self.fix_idx == 0 && self.fixed.is_empty() && self.skipped.is_empty();
-        if n == 3 && (self.fix_queue.is_empty() || not_started) && !self.returning {
+        if n == STEP_FIXES && (self.fix_queue.is_empty() || not_started) && !self.returning {
             self.fix_queue = fix_order(&self.analysis.issues, &self.st.kept_issues);
             self.fix_idx = 0;
             self.baseline_findings = self.heavy_findings();
@@ -42,14 +43,24 @@ impl App {
 
     pub(super) fn next_button(&self) -> Option<(String, NextAct)> {
         match self.screen {
-            Screen::InFlight => {
+            Screen::Live => {
                 if self.live.is_some() {
                     Some((self.tray_word().into(), NextAct::ToTray))
                 } else {
-                    Some(("Go to Test".into(), NextAct::Step(2)))
+                    match self.go_state() {
+                        GoState::NoObs => Some(("Connect OBS".into(), NextAct::ConnectObs)),
+                        GoState::Fix(_) => {
+                            Some(("See the fixes".into(), NextAct::Step(STEP_FIXES)))
+                        }
+                        GoState::Untested => Some(("Go to Test".into(), NextAct::Step(STEP_TEST))),
+                        GoState::LastLook(_) => {
+                            Some(("Back to the Deck".into(), NextAct::Screen(Screen::Deck)))
+                        }
+                        GoState::Ready => None,
+                    }
                 }
             }
-            Screen::Preflight => match self.step {
+            Screen::TestAndFixes => match self.step {
                 2 => {
                     let measuring = self
                         .test_handle
@@ -68,12 +79,12 @@ impl App {
                             // Fixes made since this test: measuring them is the next step.
                             Some(("Check my changes".into(), NextAct::CheckChanges))
                         } else if open.is_empty() {
-                            Some(("Back to the Deck".into(), NextAct::Step(4)))
+                            Some(("Back to the Deck".into(), NextAct::Step(STEP_DONE)))
                         } else if important == 0 {
-                            Some(("See the optional fixes".into(), NextAct::Step(3)))
+                            Some(("See the optional fixes".into(), NextAct::Step(STEP_FIXES)))
                         } else {
                             // The count is in the sentence beside it; the button just goes.
-                            Some(("See the fixes".into(), NextAct::Step(3)))
+                            Some(("See the fixes".into(), NextAct::Step(STEP_FIXES)))
                         }
                     } else if !self.obs.as_ref().map(|o| o.connected).unwrap_or(false) {
                         Some(("Connect OBS".into(), NextAct::ConnectObs))
@@ -96,19 +107,19 @@ impl App {
                         if self.fixed.iter().any(|id| cur_measured(id)) || !self.fixed.is_empty() {
                             Some(("Check my changes".into(), NextAct::CheckChanges))
                         } else {
-                            Some(("Back to the Deck".into(), NextAct::Step(4)))
+                            Some(("Back to the Deck".into(), NextAct::Step(STEP_DONE)))
                         }
                     }
-                    (None, _) => Some(("Go to the test".into(), NextAct::Step(2))),
+                    (None, _) => Some(("Go to the test".into(), NextAct::Step(STEP_TEST))),
                 },
                 4 if self.go_ready || self.live.is_some() => {
                     Some((self.tray_word().into(), NextAct::ToTray))
                 }
                 _ => None,
             },
-            Screen::Results => {
+            Screen::Details => {
                 if self.test.is_none() {
-                    Some(("Run the test".into(), NextAct::Step(2)))
+                    Some(("Run the test".into(), NextAct::Step(STEP_TEST)))
                 } else if !self.fixed.is_empty() {
                     Some(("Check my changes".into(), NextAct::CheckChanges))
                 } else if self
@@ -117,39 +128,18 @@ impl App {
                     .iter()
                     .any(|i| !self.st.kept_issues.contains(&i.id))
                 {
-                    Some(("Go to the next fix".into(), NextAct::Step(3)))
+                    Some(("Go to the next fix".into(), NextAct::Step(STEP_FIXES)))
                 } else {
-                    Some(("Back to the Deck".into(), NextAct::Step(4)))
+                    Some(("Back to the Deck".into(), NextAct::Step(STEP_DONE)))
                 }
             }
-            Screen::PostFlight if self.streams.is_empty() && self.live.is_none() => {
-                Some(("Start a pre-flight".into(), NextAct::Step(2)))
+            Screen::History if self.streams.is_empty() && self.live.is_none() => {
+                Some(("Start a pre-flight".into(), NextAct::Step(STEP_TEST)))
             }
-            Screen::Home => {
-                let (imp, opt) = self.open_counts();
-                // While the Get started card shows, its glowing button is the one to press.
-                let card = !self.st.hints_seen.iter().any(|h| h == "getstarted_hidden")
-                    && !self.start_steps().iter().all(|s| s.done);
-                let verdict = self.test.is_some()
-                    || (self.obs_connected() && imp + opt > 0)
-                    || !self.st.game_memory.is_empty();
-                if card || verdict {
-                    // Home has its own glowing button; the Next bar only gives the line.
-                    None
-                } else if !self.obs_connected() {
-                    Some(("Connect OBS".into(), NextAct::ConnectObs))
-                } else if self.test.is_none() || self.want_new_test {
-                    Some(("Open Test".into(), NextAct::Step(2)))
-                } else if imp > 0 {
-                    Some(("See the fixes".into(), NextAct::Step(3)))
-                } else if opt > 0 {
-                    Some(("See the optional fixes".into(), NextAct::Step(3)))
-                } else {
-                    Some((self.tray_word().into(), NextAct::ToTray))
-                }
-            }
+            // The Deck has its own button, and so does Get started on it.
+            Screen::Deck => None,
             Screen::Help | Screen::Settings => {
-                Some(("Back to Home".into(), NextAct::Screen(Screen::Home)))
+                Some(("Back to Home".into(), NextAct::Screen(Screen::Deck)))
             }
             _ => None,
         }
@@ -158,8 +148,8 @@ impl App {
     pub(super) fn do_act(&mut self, ctx: &Ctx, a: NextAct) {
         match a {
             NextAct::Step(n) => {
-                if self.screen != Screen::Preflight {
-                    self.go(Screen::Preflight);
+                if self.screen != Screen::TestAndFixes {
+                    self.go(Screen::TestAndFixes);
                 }
                 self.returning = false;
                 self.set_step(n);
@@ -167,8 +157,7 @@ impl App {
             NextAct::Screen(s) => self.go(s),
             NextAct::NextIssue => {
                 self.detected = None;
-                self.show_other_fixes = false;
-                self.fix_idx += 1;
+                self.fix_idx = self.next_open();
             }
             NextAct::CheckChanges => self.check_changes(ctx),
             NextAct::ObsSettings => {
@@ -181,20 +170,20 @@ impl App {
             }
             NextAct::FixAction(a) => {
                 self.queued_fix_action = Some(a.to_string());
-                if self.screen != Screen::Preflight {
-                    self.go(Screen::Preflight);
+                if self.screen != Screen::TestAndFixes {
+                    self.go(Screen::TestAndFixes);
                 }
-                self.step = 3;
+                self.step = STEP_FIXES;
             }
             NextAct::ToTray => self.hide_to_tray(ctx),
-            NextAct::ConnectObs => self.home_act(HomeAct::ConnectObs),
+            NextAct::ConnectObs => self.go(Screen::GetStarted),
             NextAct::ArmTest => {
                 self.want_new_test = true;
                 self.watch_retry_at = 0.0;
-                if self.screen != Screen::Preflight {
-                    self.go(Screen::Preflight);
+                if self.screen != Screen::TestAndFixes {
+                    self.go(Screen::TestAndFixes);
                 }
-                self.step = 2;
+                self.step = STEP_TEST;
             }
         }
     }
@@ -210,10 +199,10 @@ impl App {
         self.want_new_test = true;
         self.watch_retry_at = 0.0;
         self.returning = false;
-        if self.screen != Screen::Preflight {
-            self.go(Screen::Preflight);
+        if self.screen != Screen::TestAndFixes {
+            self.go(Screen::TestAndFixes);
         }
-        self.set_step(2);
+        self.set_step(STEP_TEST);
         log::info!("Check my changes: new test requested");
     }
 
@@ -230,7 +219,7 @@ impl App {
             3
         } else if self.stream_notice.is_some()
             && self.live.is_none()
-            && !(self.screen == Screen::PostFlight && self.stream_sel == 0)
+            && !(self.screen == Screen::History && self.stream_sel == 0)
         {
             4
         } else {

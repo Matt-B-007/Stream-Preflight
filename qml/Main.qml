@@ -173,16 +173,18 @@ Kirigami.ApplicationWindow {
                 ColumnLayout {
                     anchors.fill: parent
                     spacing: 0
-                    TopBar { Layout.fillWidth: true; onOpenSearch: dialogs.openSearch() }
+                    TopBar { Layout.fillWidth: true; side: scroll.side; onOpenSearch: dialogs.openSearch() }
                     QQC2.ScrollView {
                         id: scroll
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         contentWidth: availableWidth
+                        // Up to 1200 wide, and centred in a bigger window.
+                        readonly property real side: Math.max(32, (availableWidth - 1200) / 2)
                         clip: true
                         ColumnLayout {
-                            width: Math.min(scroll.availableWidth - 64, 1040)
-                            x: 32
+                            width: scroll.availableWidth - 2 * scroll.side
+                            x: scroll.side
                             spacing: 12
                             Item { Layout.preferredHeight: 10 }
                             Shell { Layout.fillWidth: true }

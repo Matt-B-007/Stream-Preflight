@@ -100,7 +100,7 @@ pub(super) fn game_load(c: &Ctx, a: &mut Analysis, issues: &mut Vec<Issue>) {
         (Some(g), None) => {
             let heavy = g.findings.iter().filter(|f| f.effect != "info").count();
             if heavy > 0 {
-                (Status::Warn, "Could be heavy".into(), format!("{heavy} heavy setting{}", if heavy == 1 { "" } else { "s" }), format!("{}: some settings are known to cost a lot. Run a full test to measure.", g.name))
+                (Status::Warn, "Could be heavy".into(), crate::util::count(heavy, "heavy setting"), format!("{}: some settings are known to cost a lot. Run a full test to measure.", g.name))
             } else if g.files.iter().any(|f| f.read_ok) {
                 (Status::Ok, "Looks fine".into(), g.name.clone(), "No heavy settings found. Run a full test to measure.".into())
             } else {

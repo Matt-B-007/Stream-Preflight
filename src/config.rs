@@ -117,7 +117,7 @@ pub struct Settings {
     pub undo_trash: Vec<String>,
     /// A new install: show the tour once setup is done.
     pub tour_pending: bool,
-    /// Settings › Appearance.
+    /// Settings › Look.
     pub theme: ThemeChoice,
     pub backdrop_grid: bool,
     pub reduce_motion: bool,
@@ -145,7 +145,7 @@ pub struct Settings {
     pub game_memory: std::collections::BTreeMap<String, GameMemory>,
     /// Delete test recordings once Preflight is done with them (off unless the user turns it on).
     pub auto_delete_recordings: bool,
-    /// "Keep as is" choices for game fixes, per game (OBS and PC choices stay in kept_issues).
+    /// "Don't suggest again" choices for game fixes, per game (OBS and PC choices stay in kept_issues).
     pub kept_by_game: std::collections::BTreeMap<String, Vec<String>>,
     /// Program names of games without a profile seen in tests.
     pub auto_games: Vec<String>,

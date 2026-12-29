@@ -541,9 +541,8 @@ pub(super) fn encode_budget(c: &Ctx, a: &mut Analysis, issues: &mut Vec<Issue>) 
                 "Fits".into()
             },
             metric: format!(
-                "{} encode{} · {chips} encoder chip{}",
-                list.len(),
-                if list.len() == 1 { "" } else { "s" },
+                "{} · {chips} encoder chip{}",
+                crate::util::count(list.len(), "encode"),
                 if chips == 1 { "" } else { "s" }
             ),
             note: format!(
@@ -607,7 +606,7 @@ pub(super) fn encode_budget(c: &Ctx, a: &mut Analysis, issues: &mut Vec<Issue>) 
             id: "encode_budget".into(),
             priority: if measured_lag { Priority::High } else { Priority::Medium },
             area: "OBS".into(),
-            title: format!("Your setup runs {gpu_encodes} GPU encodes, but your card has {chips} encoder chip{}.", if chips == 1 { "" } else { "s" }),
+            title: format!("Your setup runs {gpu_encodes} GPU encodes, but your card has {}.", crate::util::count(chips, "encoder chip")),
             why: format!("{}. When there are more encodes than chips, they take turns, and the stream can skip frames.{}", list.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>().join(", "), if measured_lag { " Your test already showed skipped frames." } else { " Run the stream + record test to see whether it keeps up." }),
             who: "Anyone streaming and recording with plugins or to several platforms.".into(),
             learn: "Each encoder chip runs about two encodes comfortably; beyond that they take turns. Cards like the RTX 5090 have three chips, most have one or two.".into(),

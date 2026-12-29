@@ -1,8 +1,8 @@
-# Test checklist for beta.16 (the 1.0 candidate)
+# Test checklist for beta.23 (the 1.0 candidate)
 
-Everything planned for 1.0 is in beta.18, on CachyOS (beta.18 is beta.17 with the Windows code removed; nothing you see changed). Work through this list on a real setup before 1.0. Tick each line, and note the version, desktop (KDE or GNOME, Wayland or X11), GPU and OBS version at the top of your notes.
+Everything planned for 1.0 is in beta.23, on CachyOS. Work through this list on a real setup before 1.0. Tick each line, and note the version, desktop (KDE or GNOME, Wayland or X11), GPU and OBS version at the top of your notes.
 
-If something goes wrong: **Help › Send a report**, read the report, and attach it to a GitHub issue.
+If something goes wrong: **Help › Report a problem**, read the report, and attach it to a GitHub issue.
 
 ## 1. Install
 
@@ -28,7 +28,8 @@ If something goes wrong: **Help › Send a report**, read the report, and attach
 
 ## 2. First run and connecting
 
-- [ ] Fresh settings (move `~/.config/stream-preflight` aside): Get started shows two steps (Connect OBS, How you stream), in any order.
+- [ ] Fresh settings (move `~/.config/stream-preflight` aside): the Deck shows only Get started. Once OBS connects, the style and platforms appear there, and **Next: the 1-minute test** opens Test.
+- [ ] Closing OBS later doesn't bring Get started back.
 - [ ] Connect OBS: the three drawings match OBS; pasting the password connects within a second.
 - [ ] Wrong password, OBS closed, WebSocket server off: each gives its own one-line reason and clears by itself once fixed.
 - [ ] The password is remembered after restart; a mistyped password never replaces a working one.
@@ -37,8 +38,9 @@ If something goes wrong: **Help › Send a report**, read the report, and attach
 
 - [ ] The ring shows one number and a word (Ready, Good, Needs work, Rough). Hovering explains which two scores it comes from.
 - [ ] The headline matches the Fixes badge count.
-- [ ] The main button glows: **See the N fixes** when something needs fixing, else **Run a 2-minute test**. With nothing important left after a test, the button is quiet (**Check with a short test**) and the headline says Ready to go live.
-- [ ] **Before you go live** appears when nothing important is left: mic muted, missing game audio, capture and the manual ticks. **Keep as is** and the ticks are remembered.
+- [ ] The main button glows: **See the N fixes** when something needs fixing, else **Run a 2-minute test**. With nothing important left after a test, the button is quiet (**Check with a 1-minute test**) and the headline says Ready to go live.
+- [ ] **Before you go live** appears when nothing important is left: mic muted, missing game audio, capture and the manual ticks. **Don't check again** and the ticks are remembered.
+- [ ] Tick the last two and keep or fix the rest: the headline says **Ready to go live** and the card goes away.
 - [ ] With no fixes left, **Changed today** lists what you changed in the last day.
 - [ ] There is no bar at the bottom of any page.
 - [ ] The four tiles (Game, OBS, PC, Network) show real values; Check appears only when that area has a fix to make. Clicking a tile opens Details.
@@ -88,17 +90,19 @@ If something goes wrong: **Help › Send a report**, read the report, and attach
 
 ## 7. Fixes and Details
 
+- [ ] The headline is the change to make; **This round** lists every fix, and clicking one opens it. **Later** goes on; **Don't suggest again** hides it, and Details › Not suggested again brings it back.
 - [ ] Fixes go one at a time. For an OBS setting, **Watching OBS** shows; change it in OBS and click Apply: Preflight says so and opens the next fix about 2 seconds later (**Next fix now** skips the wait).
 - [ ] For a game or PC setting, **I changed it** is there instead.
 - [ ] After the last fix (nothing important skipped), you're back on the Deck.
 - [ ] Close OBS while on a fix: the fix stays, and the problem line says Preflight can't reach OBS, with **Connect**.
 - [ ] **Show me where** draws the right place in OBS.
-- [ ] Details (Alt+6) lists OBS, game and PC settings. Typing in **Find a setting** narrows the list; **To look at** and **Kept** filter it, with counts.
+- [ ] Details (Alt+6) lists OBS, game and PC settings. Typing in **Find a setting** narrows the list; **To look at** and **Not suggested** filter it, with counts.
 - [ ] Details shows where Preflight looked for each game, saved setups (save one), the last test's numbers and Before Preflight.
 - [ ] Advice matches your platform: Twitch 6000 kbps for 1080p60, YouTube 17000 (H.264) or 12000 (AV1/HEVC), Kick 8000. A 44.1 kHz sample rate isn't flagged.
 
 ## 8. Live
 
+- [ ] Not streaming: it says the same as the Deck (things to fix, test first, a last look, or ready), and shows your last stream.
 - [ ] Start streaming: Live opens by itself (if that's on) with the Live badge, the clock and one line saying how it's going.
 - [ ] Tiles say **Dropped (your internet)** and **Skipped (your PC)**.
 - [ ] Bitrate, Steady or Unsteady, and the graph with the dashed target line.
@@ -123,6 +127,13 @@ If something goes wrong: **Help › Send a report**, read the report, and attach
 
 ## 11. Privacy
 
+- [ ] **Report a problem**: "What you did" lists your last clicks and pages, and nothing you typed (try typing a password first).
+- [ ] The report's "App and system" names your Qt, Kirigami, Plasma, OBS and graphics driver versions, and your screens.
+- [ ] After a test, the Deck, Test and Fixes agree: same words for how it ran, and Test's "Fix first" is the first fix.
+- [ ] After a stream that dropped frames, Fixes, Details and History give the same bitrate. Lower it in OBS: History says **Done**.
+- [ ] "Preflight checking itself" says nothing looks wrong. If it lists something, that's a bug: send the report.
+- [ ] Close OBS while on the Deck, then on Details: within about 15 seconds the top bar and the problem line say so. Open OBS again: both clear.
+- [ ] Set the bitrate above your platform's limit with the upload test off: Fixes lists it.
 - [ ] **Report a problem**: the report shows no home folder, user or PC name, IP or MAC address, stream key, scene or source names, window titles or song names.
 - [ ] `stream-preflight --report` includes the newest test and the last log lines, with the same things removed.
 - [ ] With the update check and speed test off, Preflight makes no network connections (check with `ss -tp` or a firewall log).

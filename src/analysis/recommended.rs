@@ -37,12 +37,7 @@ pub(super) fn recommended(c: &Ctx, a: &Analysis) -> Vec<RecRow> {
         );
     } else {
         // Bitrate
-        let limits = crate::network::limits(c.st.platform);
-        let cap = c
-            .net
-            .filter(|n| n.ok)
-            .map(|n| n.safe_video_kbps().min(limits.max_kbps_1080p60))
-            .unwrap_or(limits.max_kbps_1080p60);
+        let cap = bitrate_cap(c);
         let cur = o.bitrate_kbps;
         row(
             "Bitrate",

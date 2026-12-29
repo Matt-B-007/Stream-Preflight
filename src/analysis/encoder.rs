@@ -202,7 +202,10 @@ pub(super) fn stream_quality(c: &Ctx, a: &mut Analysis, issues: &mut Vec<Issue>)
                 )
             } else {
                 (
-                    format!("Your keyframe interval is {k} seconds; {plat} wants 2."),
+                    format!(
+                        "Your keyframe interval is {}; {plat} wants 2.",
+                        crate::util::count(k, "second")
+                    ),
                     format!(
                         "Longer gaps between keyframes mean longer buffering and a slower start when viewers join{}.",
                         if plat == "YouTube" {

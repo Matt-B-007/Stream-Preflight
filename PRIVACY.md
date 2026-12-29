@@ -23,7 +23,7 @@ Stream keys, passwords, tokens, account names, email addresses, chat, audio, vid
 Only two things use the internet by themselves, and both can be turned off:
 
 - **The update check**, once a day: it reads GitHub's public list of this project's releases. **Settings › About** turns it off. If your PC's DNS can't find GitHub, it asks Cloudflare, then Google, for GitHub's address (only the name `api.github.com` is sent); that can be turned off on its own in **Settings › Privacy & data**.
-- **The upload speed test** during a scan. **Settings › Privacy and data** turns it off.
+- **The upload speed test** during a scan. **Settings › Privacy & data** turns it off.
 
 Paired mode (two PCs) talks only to computers on your home network, and only after you've typed the 6-digit code.
 
@@ -39,6 +39,12 @@ Paired mode (two PCs) talks only to computers on your home network, and only aft
 | IP and MAC addresses | `<ip>`, `<mac>` |
 | Keys and tokens | `<secret>` |
 | Player names, and OBS scene and source names | removed |
+
+A report also holds:
+
+- The last buttons you clicked and pages you opened, by name. What you type is never kept, and neither are passwords, paths, addresses or names passed along with a click.
+- Warnings, errors and crash notes from this session and the ones before.
+- The versions of a fixed list of packages (Qt, Kirigami, Plasma, OBS, PipeWire, the graphics driver and Preflight), and your screens' size, scale and refresh rate.
 
 Reports, logs and crash notes delete themselves after 14 days.
 

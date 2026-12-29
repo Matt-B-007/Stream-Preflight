@@ -7,6 +7,7 @@ import QtQuick.Layouts
 Rectangle {
     id: row
     property var d: ({})
+    property int n: 0
     signal clicked(string act)
     color: Theme.card
     radius: 10
@@ -25,32 +26,11 @@ Rectangle {
         Item {
             implicitWidth: 24
             implicitHeight: 24
-            Rectangle {
-                anchors.fill: parent
-                radius: 12
-                color: row.d.state === "done" ? Theme.successBg : "transparent"
-                border.width: row.d.state === "done" ? 0 : 1.5
-                border.color: row.d.state === "warn" ? Theme.warn : (row.d.state === "watch" ? Theme.accent : (row.d.state === "info" ? Theme.info : Theme.placeholder))
-            }
-            Canvas {
-                anchors.fill: parent
-                visible: row.d.state === "done"
-                property color c: Theme.success
-                onCChanged: requestPaint()
-                onPaint: {
-                    var ctx = getContext("2d")
-                    ctx.reset()
-                    ctx.strokeStyle = c
-                    ctx.lineWidth = 2
-                    ctx.beginPath(); ctx.moveTo(7, 12); ctx.lineTo(10.5, 15.5); ctx.lineTo(17, 9); ctx.stroke()
-                }
-            }
-            QQC2.Label {
-                anchors.centerIn: parent
-                text: row.d.state === "warn" ? "!" : (row.d.state === "info" ? "i" : "")
-                color: row.d.state === "done" ? Theme.success : (row.d.state === "warn" ? Theme.warn : Theme.info)
-                font.pixelSize: Theme.px(12)
-                font.weight: Font.Bold
+            StepDot {
+                visible: row.d.state !== "watch"
+                done: row.d.state === "done"
+                warn: row.d.state === "warn"
+                text: row.d.state === "info" ? "i" : row.n
             }
             QQC2.BusyIndicator {
                 anchors.fill: parent

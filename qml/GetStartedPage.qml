@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Get started: connect OBS, or choose how you stream.
+// Connect OBS: three steps in OBS, then the password.
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
@@ -9,14 +9,11 @@ ColumnLayout {
     spacing: 12
     // Only this page's data: while the page changes, the old page sees an empty one.
     readonly property var p: Store.view.screen === "get_started" ? (Store.view.page || ({})) : ({})
-    readonly property bool connect: p.page === "connect"
 
     LinkButton { text: "‹ Back"; onClicked: Store.act("get_started_back") }
 
-    // ---------------------------------------------------------- Connect OBS
     HeroCard {
-        visible: gp.connect
-        Caps { text: "Get started · Connect OBS"; tint: Theme.accent }
+        Caps { text: "Connect OBS"; tint: Theme.accent }
         Body { text: "Let Preflight read OBS"; titleFont: true; size: 26; color: Theme.text }
         Body { text: "Preflight only reads. It never changes OBS settings, and never starts or stops your stream."; Layout.fillWidth: true }
         Body { text: "OBS 28 or newer has this built in."; size: 13; color: Theme.muted }
@@ -80,7 +77,7 @@ ColumnLayout {
             }
             GlowButton { visible: !(p.conn && p.conn.tone === "good"); text: "Connect"; onClicked: { Store.act("password", pw.text); Store.act("connect_now") } }
         }
-        QQC2.CheckBox {
+        TickBox {
             text: "Remember the password on this PC (stored encrypted)"
             checked: !!p.remember
             onToggled: Store.act("set", "obs_remember_password=" + checked)
@@ -107,39 +104,5 @@ ColumnLayout {
             text: "Done"
             onClicked: Store.act("get_started_done")
         }
-    }
-
-    // ------------------------------------------------------ How you stream
-    HeroCard {
-        visible: !gp.connect
-        Caps { text: "Get started · How you stream"; tint: Theme.accent }
-        Body { text: "What matters most to you?"; titleFont: true; size: 26; color: Theme.text }
-        Body { text: "Preflight leans its advice this way. You can change it any time in Settings › General."; Layout.fillWidth: true }
-        Repeater {
-            model: p.style_lines || []
-            delegate: ModeTile {
-                required property var modelData
-                Layout.fillWidth: true
-                checked: p.style === modelData.id
-                text: modelData.name
-                desc: modelData.line
-                onClicked: Store.act("style", modelData.id)
-            }
-        }
-        Body { text: "Where do you stream?"; strong: true; size: 15; color: Theme.text; Layout.topMargin: 6 }
-        Flow {
-            Layout.fillWidth: true
-            spacing: 12
-            Repeater {
-                model: p.platforms || []
-                delegate: QQC2.CheckBox {
-                    required property var modelData
-                    text: modelData.name
-                    checked: modelData.on
-                    onToggled: Store.act("platform", modelData.name + ":" + (checked ? "on" : "off"))
-                }
-            }
-        }
-        GlowButton { text: "Done"; onClicked: Store.act("get_started_done") }
     }
 }

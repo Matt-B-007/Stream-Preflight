@@ -184,11 +184,7 @@ pub(super) fn audio(c: &Ctx, a: &mut Analysis, issues: &mut Vec<Issue>) {
                 } else {
                     "Found".into()
                 },
-                metric: format!(
-                    "{} mic{}",
-                    mics.len(),
-                    if mics.len() == 1 { "" } else { "s" }
-                ),
+                metric: crate::util::count(mics.len(), "mic"),
                 note: if muted {
                     "Your mic is muted in OBS.".into()
                 } else {
@@ -297,11 +293,7 @@ pub(super) fn scene(c: &Ctx, a: &mut Analysis, issues: &mut Vec<Issue>) {
         } else {
             "Good".into()
         },
-        metric: format!(
-            "{} source{}",
-            o.sources.len(),
-            if o.sources.len() == 1 { "" } else { "s" }
-        ),
+        metric: crate::util::count(o.sources.len(), "source"),
         note: if display {
             "Screen capture may show your whole screen to viewers.".into()
         } else {
@@ -364,7 +356,7 @@ pub(super) fn background(c: &Ctx, issues: &mut Vec<Issue>) {
                 id: "hogs".into(),
                 priority: Priority::Low,
                 area: "System".into(),
-                title: format!("{} background program{} ran during the test.", names.len(), if names.len() == 1 { "" } else { "s" }),
+                title: format!("{} ran during the test.", crate::util::count(names.len(), "background program")),
                 why: format!("{}. They can use upload bandwidth or CPU, which shows up as dropped frames.", names.join(", ")),
                 who: "Anyone with launchers, cloud sync or updates running.".into(),
                 learn: "Launchers, cloud sync and updates can quietly use upload bandwidth or CPU, which shows up as dropped frames.".into(),

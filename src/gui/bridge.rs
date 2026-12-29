@@ -88,8 +88,15 @@ impl qobject::Backend {
             let (Some(app), Some(ctx)) = (r.app.as_mut(), r.ctx.as_ref()) else {
                 return QString::default();
             };
+            let t = std::time::Instant::now();
             app.logic(ctx);
             let mut snap = app.snapshot(ctx);
+            app.note_pass(t.elapsed());
+            let check = super::CHECKING.load(Ordering::Relaxed);
+            let wrong = app.check_snapshot(&snap, check);
+            if check {
+                super::WRONG.fetch_add(wrong as u32, Ordering::Relaxed);
+            }
             let dark = match snap["shell"]["theme"].as_str() {
                 Some("light") => false,
                 Some("dark") => true,

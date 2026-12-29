@@ -4,6 +4,7 @@
 //! OBS's own windows used here and by "Show me where" on a fix.
 
 use super::*;
+use serde_json::{Value, json};
 
 /// What the line under the password box says.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -98,6 +99,50 @@ impl App {
             } else {
                 ctx.repaint_in(((at - now) * 1000.0) as u64 + 20);
             }
+        }
+    }
+
+    /// The connection line under the password box.
+    pub(super) fn snap_conn(&mut self) -> Value {
+        let now = self.clock;
+        let st = self.conn_state(now);
+        let version = self
+            .obs
+            .as_ref()
+            .map(|o| o.obs_version.clone())
+            .unwrap_or_default();
+        let (tone, head, line) = match st {
+            ConnState::Idle => return Value::Null,
+            ConnState::Checking => ("info", "Checking…".to_string(), format!("Looking for OBS at {}:{}.", self.st.obs_host, self.st.obs_port)),
+            ConnState::Connected => ("good", format!("Connected to OBS {version}"), "Nothing else to do. Preflight connects by itself next time.".into()),
+            ConnState::NotOpen => ("warn", "OBS isn't open".into(), "Start OBS. Preflight connects by itself as soon as it opens.".into()),
+            ConnState::ServerOff => ("warn", "The WebSocket server is off".into(), "In OBS: Tools › WebSocket Server Settings, tick Enable WebSocket server, then Apply. It's built into OBS 28 and newer.".into()),
+            ConnState::NeedsPassword => ("warn", "OBS needs its password".into(), "Copy it from Show Connect Info (step 3) and paste it above.".into()),
+            ConnState::WrongPassword => ("bad", "That password didn't work".into(), "Copy it again from Show Connect Info. Clicking Generate in OBS makes a new one.".into()),
+            ConnState::Other => ("bad", "Couldn't connect".into(), self.obs_error.clone().unwrap_or_default().trim_start_matches("OBS connection problem: ").to_string()),
+        };
+        json!({"tone": tone, "head": head, "line": line, "wrong": st == ConnState::WrongPassword})
+    }
+
+    pub(super) fn connect_obs(&mut self, ctx: &Ctx) {
+        self.start_watch(ctx);
+        let (tx, rx) = channel();
+        let (h, p, pw) = (self.st.obs_host.clone(), self.st.obs_port, self.pw());
+        let hub = self.watch.as_ref().map(|w| w.cmd.clone());
+        let c = ctx.clone();
+        std::thread::spawn(move || {
+            let r = obs_now(hub.as_ref(), &h, p, pw.as_deref());
+            let _ = tx.send(r);
+            c.request_repaint();
+        });
+        self.conn_rx = Some(rx);
+    }
+
+    pub(super) fn pw(&self) -> Option<String> {
+        if self.password.is_empty() {
+            None
+        } else {
+            Some(self.password.clone())
         }
     }
 }

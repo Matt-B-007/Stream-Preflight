@@ -10,8 +10,8 @@ body:
     id: version
     attributes:
       label: Version
-      description: Run `stream-preflight --version`, or see Settings › About & uninstall.
-      placeholder: 0.1.0-beta.11
+      description: Run `stream-preflight --version`, or see Settings › About.
+      placeholder: 0.1.0-beta.23
     validations:
       required: true
   - type: input
@@ -34,6 +34,7 @@ body:
       label: Bug report
       description: |
         Help › Report a problem › Save to file (or `stream-preflight --report`) saves one on your PC. Read it first, then drag the file here.
+        Save it right after the problem, before clicking much else: it lists the last things you did. If Preflight crashed, open it again and save one then.
         User names, home folders, Steam IDs, scene and source names and addresses are already removed.
   - type: checkboxes
     id: checks

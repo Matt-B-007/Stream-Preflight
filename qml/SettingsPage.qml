@@ -60,7 +60,7 @@ ColumnLayout {
         Body { text: "Preflight's advice leans towards this. To change it for one game, click the game in the top bar."; size: 12; color: Theme.muted; Layout.fillWidth: true }
         Repeater {
             model: p.style_lines || []
-            delegate: QQC2.RadioButton {
+            delegate: Choice {
                 required property var modelData
                 Layout.fillWidth: true
                 text: modelData.name + " · " + modelData.line
@@ -145,7 +145,7 @@ ColumnLayout {
             spacing: 12
             Repeater {
                 model: p.platforms || []
-                delegate: QQC2.CheckBox {
+                delegate: TickBox {
                     required property var modelData
                     text: modelData.name
                     checked: modelData.on
@@ -158,13 +158,8 @@ ColumnLayout {
             visible: !!p.several
             Layout.fillWidth: true
             Body { text: "How do you send to several platforms?"; color: Theme.text }
-            QQC2.RadioButton { text: "An OBS plugin (a separate output for each platform)"; checked: sp.v.multistream_how === "plugin"; onClicked: sp.set("multistream_how", "plugin") }
-            QQC2.RadioButton { text: "A restream service (Restream or similar: one upload)"; checked: sp.v.multistream_how === "service"; onClicked: sp.set("multistream_how", "service") }
-        }
-        Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border; Layout.topMargin: 6 }
-        RowLayout {
-            Body { text: "Kept settings and your games are in Details now."; size: 13; color: Theme.muted; Layout.fillWidth: true }
-            LinkButton { text: "Open Details"; size: 13; onClicked: Store.act("nav", "details") }
+            Choice { text: "An OBS plugin (a separate output for each platform)"; checked: sp.v.multistream_how === "plugin"; onClicked: sp.set("multistream_how", "plugin") }
+            Choice { text: "A restream service (Restream or similar: one upload)"; checked: sp.v.multistream_how === "service"; onClicked: sp.set("multistream_how", "service") }
         }
     }
 
@@ -175,7 +170,7 @@ ColumnLayout {
             Body { text: "Theme"; color: Theme.text; Layout.fillWidth: true }
             Repeater {
                 model: ["System", "Dark", "Light"]
-                delegate: QQC2.RadioButton { required property string modelData; text: modelData; checked: sp.v.theme === modelData; onClicked: sp.set("theme", modelData) }
+                delegate: Choice { required property string modelData; text: modelData; checked: sp.v.theme === modelData; onClicked: sp.set("theme", modelData) }
             }
         }
         RowLayout {
@@ -232,9 +227,9 @@ ColumnLayout {
         RowLayout {
             Repeater {
                 model: [["One PC", "one", "One"], ["This is my gaming PC", "gaming", "Gaming"], ["This is my streaming PC", "streaming", "Streaming"]]
-                delegate: QQC2.RadioButton {
+                delegate: Choice {
                     required property var modelData
-                    text: modelData[0].replace("&", "&&")
+                    text: modelData[0]
                     checked: p.pcs?.role === modelData[2]
                     onClicked: Store.act("pc_role", modelData[1])
                 }
@@ -279,7 +274,7 @@ ColumnLayout {
     Card {
         visible: sp.tab === 3
         Heading { text: "What Preflight keeps" }
-        Body { text: "Everything stays on this PC. Nothing is sent unless you choose Send a report, and you see the report first. Reports delete themselves after 14 days."; Layout.fillWidth: true }
+        Body { text: "Everything stays on this PC. Nothing is sent unless you choose Report a problem, and you see the report first. Reports delete themselves after 14 days."; Layout.fillWidth: true }
         Body { text: "Preflight never reads stream keys, passwords, chat, audio or video, and never reads window titles."; size: 12; color: Theme.muted; Layout.fillWidth: true }
         RowLayout {
             Body { text: p.recordings || ""; Layout.fillWidth: true }
@@ -355,7 +350,7 @@ ColumnLayout {
                 Body { text: modelData.detail; size: 12; color: Theme.muted; Layout.fillWidth: true }
             }
         }
-        Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
+        Divider {}
         SwitchRow { key: "detailed_log"; label: "Record more detail (for problems that only happen sometimes)"; sub: "Turn this on, make the problem happen, then report it. It turns off when you close Preflight."; on: !!sp.v.detailed_log }
         SoftButton { text: "Open reports folder"; onClicked: Store.act("open_reports") }
     }

@@ -34,7 +34,7 @@ impl std::fmt::Display for ObsError {
             ),
             ObsError::AuthNeeded => write!(
                 f,
-                "OBS asked for a password. Copy it from OBS › Tools › WebSocket Server Settings › Show Connect Info, and paste it into Preflight (Settings › OBS connection)."
+                "OBS asked for a password. Copy it from OBS › Tools › WebSocket Server Settings › Show Connect Info, and paste it into Preflight (Settings › OBS & PCs)."
             ),
             ObsError::AuthFailed => write!(
                 f,

@@ -195,6 +195,11 @@ fn platform_bitrate_limits() {
         &run(&st, None, Some(&o), Some(&fast), None),
         "bitrate_platform"
     ));
+    // Without an upload test too (turned off, or the server can't be reached).
+    assert!(has(
+        &run(&st, None, Some(&o), None, None),
+        "bitrate_platform"
+    ));
     o.bitrate_kbps = Some(6000);
     assert!(!has(
         &run(&st, None, Some(&o), Some(&fast), None),
@@ -360,5 +365,116 @@ fn fixes_say_where_and_suggest_one_of_their_options() {
                 x.id
             );
         }
+    }
+}
+
+#[test]
+fn a_stream_that_dropped_frames_lowers_the_bitrate() {
+    let st = Settings::default();
+    let mut o = snap();
+    let past = PastUpload {
+        set_kbps: 6000,
+        fits_kbps: 4500,
+        dropped: 0.01,
+    };
+    let look = |o: &ObsSnapshot, past: Option<PastUpload>| {
+        let a = analyze_all(&Ctx {
+            st: &st,
+            hw: None,
+            games: &[],
+            obs: Some(o),
+            net: None,
+            test: None,
+            gpu_changed: false,
+            past,
+        });
+        let fix = a
+            .issues
+            .iter()
+            .find(|i| i.id.starts_with("bitrate_p"))
+            // It must not lower how smooth the last test ran.
+            .filter(|i| !i.measured)
+            .map(|i| (i.id.clone(), i.options[0].name.clone()));
+        let row = a.recommended.iter().find(|r| r.setting == "Bitrate");
+        (fix, row.map(|r| r.suggested.clone()).unwrap_or_default())
+    };
+    let is = |id: &str, name: &str| Some((id.to_string(), name.to_string()));
+    // Fixes and Details give the same number.
+    o.bitrate_kbps = Some(6000);
+    assert_eq!(
+        look(&o, Some(past.clone())),
+        (
+            is("bitrate_past", "Lower to 4500 kbps"),
+            "up to 4500 kbps".into()
+        )
+    );
+    // Above the platform's limit as well: the lowest one wins.
+    o.bitrate_kbps = Some(9000);
+    let high = PastUpload {
+        fits_kbps: 7000,
+        ..past.clone()
+    };
+    assert_eq!(
+        look(&o, Some(high)).0,
+        is("bitrate_past", "Lower to 6000 kbps")
+    );
+    // Already lowered, or a clean stream since: nothing to say.
+    o.bitrate_kbps = Some(4500);
+    assert_eq!(look(&o, Some(past)).0, None);
+    o.bitrate_kbps = Some(6000);
+    assert_eq!(look(&o, None).0, None);
+}
+
+#[test]
+fn a_fix_headline_stands_on_its_own() {
+    let t = |issue: &str, id: &str, name: &str| change_title(issue, &opt(id, name, "m", "g", "c"));
+    for (issue, id, name, want) in [
+        (
+            "bitrate_past",
+            "past_fits",
+            "Lower to 4500 kbps",
+            "Lower your bitrate to 4500 kbps",
+        ),
+        (
+            "bitrate_network",
+            "720",
+            "4500 kbps at 720p",
+            "Lower your bitrate to 4500 kbps at 720p",
+        ),
+        (
+            "keyframes",
+            "two",
+            "Set it to 2 seconds",
+            "Set the keyframe interval to 2 seconds",
+        ),
+        (
+            "audio_bitrate",
+            "a160",
+            "Set it to 160 kbps",
+            "Set your audio bitrate to 160 kbps",
+        ),
+        (
+            "preset",
+            "veryfast",
+            "Use veryfast or faster",
+            "Use the veryfast preset or faster",
+        ),
+        (
+            "preset",
+            "p5",
+            "Use P5: Slow (Good Quality)",
+            "Use P5: Slow (Good Quality)",
+        ),
+        (
+            "downscale",
+            "area",
+            "Area",
+            "Set the downscale filter to Area",
+        ),
+        ("rec_format", "mkv", "MKV", "Record in MKV"),
+        ("gpu_maxed", "h_fog", "Fog to Medium", "Set Fog to Medium"),
+        ("obs_old", "update", "Update OBS", "Update OBS"),
+    ] {
+        assert_eq!(t(issue, id, name), want);
     }
 }
