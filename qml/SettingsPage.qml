@@ -313,10 +313,19 @@ ColumnLayout {
     Card {
         visible: sp.tab === 2
         Heading { text: "Stream Preflight " + (p.version || "") }
-        Body { text: "Updates come through the AUR (stream-preflight-bin). Your AUR helper installs them with the rest of your system."; Layout.fillWidth: true }
         RowLayout {
-            SoftButton { text: "Check for a new version"; onClicked: Store.act("check_updates") }
-            Body { text: p.update || ""; Layout.fillWidth: true }
+            visible: !!p.update?.text
+            Layout.fillWidth: true
+            spacing: 12
+            QQC2.BusyIndicator { visible: !!p.update?.busy; running: visible; implicitWidth: 24; implicitHeight: 24 }
+            Body { text: p.update?.text ?? ""; color: p.update?.bad ? Theme.warn : Theme.text; Layout.fillWidth: true }
+        }
+        Flow {
+            Layout.fillWidth: true
+            spacing: 12
+            GlowButton { visible: !!p.update?.button; text: p.update?.button?.[0] ?? ""; onClicked: Store.act(p.update.button[1]) }
+            SoftButton { visible: !p.update?.busy && !p.update?.done; text: "Check for a new version"; onClicked: Store.act("check_updates") }
+            LinkButton { visible: !!p.update?.page; text: p.update?.page?.[0] ?? ""; onClicked: Store.act("open_url", p.update.page[1]) }
         }
         Body { text: p.last_checked || ""; size: 12; color: Theme.muted }
         SwitchRow { key: "updates_auto"; label: "Check for updates once a day"; on: !!sp.v.updates_auto }

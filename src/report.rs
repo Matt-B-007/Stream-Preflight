@@ -766,7 +766,7 @@ pub fn header() -> String {
     } else {
         "Stable"
     };
-    let install = match std::env::current_exe().ok() {
+    let install = match crate::util::own_exe() {
         Some(p) if p.starts_with("/usr") || p.starts_with("/opt") => "package manager",
         Some(p) if p.to_string_lossy().contains("/target/") => "built from source",
         Some(_) => "run from a folder",

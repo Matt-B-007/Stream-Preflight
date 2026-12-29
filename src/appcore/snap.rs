@@ -248,7 +248,7 @@ impl App {
         }
         let update = match &self.update_result {
             Some(Ok(u)) if u.newer && u.latest != self.st.skipped_version => {
-                Some(json!({"version": u.latest}))
+                Some(json!({"version": u.latest, "done": self.install_done()}))
             }
             _ => None,
         };

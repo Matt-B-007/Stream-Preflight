@@ -1,4 +1,4 @@
-# Tester brief: Stream Preflight beta.23
+# Tester brief: Stream Preflight beta.24
 
 Thanks for helping. This is the last beta before 1.0. Everything planned for 1.0 is in it, and the window is new: it's now built with KDE's Kirigami. This round is about finding what's wrong, confusing or missing, especially anything the new window broke.
 
@@ -7,6 +7,8 @@ Thanks for helping. This is the last beta before 1.0. Everything planned for 1.0
 Stream Preflight checks your game, OBS and PC before you go live. You play for two minutes while OBS records; Preflight measures, then tells you the one thing to change next and where. It only reads settings. It never changes them, never controls OBS and never touches the game.
 
 ## What's new since beta.14
+
+Beta.24 can update itself: from the next version on, click **Update available › Install**.
 
 Beta.23 is a calmer flow: Fixes leads with the change to make, Live tells you if you're ready before you stream, and a new user sees two steps and nothing else. Please say where you hesitated or didn't know what to click next.
 
@@ -28,7 +30,7 @@ Beta.17 has the **simpler layout**: the same checks and advice, in fewer places.
 Earlier in this round (beta.15):
 
 - **A new window**, built with Kirigami on Qt 6 (KDE's own toolkit). Every screen is redone in it. The tests, measurements and fixes inside are the same as in beta.14.
-- **Install and update from the AUR** (`stream-preflight-bin`). The one-line installer and the self-updater are gone.
+- **Install** with the three commands in the README, then **update** with the Install button in the app.
 
 Please compare with beta.14 if you used it: anything missing, in the wrong place, hard to read, or that doesn't respond to a click or a key is worth a report.
 

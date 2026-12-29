@@ -9,7 +9,7 @@
 ## If it won't start
 
 - Run `stream-preflight --self-test` in a terminal and include what it prints.
-- Updates come from the AUR. To go back to an earlier version, use your package cache (for example `sudo pacman -U /var/cache/pacman/pkg/stream-preflight-bin-…`) or the `downgrade` tool.
+- Updates come from GitHub: **Update available › Install** in the app. To go back to an earlier version (beta.24 or later), download `stream-preflight-bin.pkg.tar.zst` from its [release](https://github.com/Matt-B-007/Stream-Preflight/releases) and run `sudo pacman -U` on it. Your settings stay.
 
 ## Questions and ideas
 

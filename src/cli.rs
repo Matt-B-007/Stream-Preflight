@@ -6,7 +6,7 @@
 //!   --self-test [--quick]     check the program works (quick: seconds, no network, no window)
 //!   --report                  save a problem report and print where it went
 //!   --update, --rollback, --install
-//!                             say to use the AUR instead (your AUR helper updates Preflight)
+//!                             point to Settings › About, which installs updates
 //!   --uninstall [--delete-settings] [--yes]
 //!                             remove the program, menu entry and login entry
 //!                             (settings, history and logs stay unless --delete-settings;
@@ -40,9 +40,8 @@ const KNOWN: [&str; 15] = [
     "--tray",
 ];
 
-/// Where Linux installs and updates come from.
-pub const AUR_LINE: &str =
-    "install and update Stream Preflight from the AUR (for example: paru -S stream-preflight-bin).";
+/// Where updates come from.
+pub const UPDATE_LINE: &str = "open Stream Preflight and use Settings › About › Install (or see https://github.com/Matt-B-007/Stream-Preflight/releases).";
 
 pub const HELP: &str = "Usage: stream-preflight [OPTION]
 
@@ -57,7 +56,7 @@ With no option, opens the Stream Preflight window.
       --yes              ...without asking
   --tray                 Start in the tray, without a window
 
-Updates come from the AUR: your AUR helper installs them.";
+Updates: Settings › About in the window. Preflight checks them, then pacman installs.";
 
 /// The first argument the program doesn't know (file hints for --self-check are allowed).
 fn unknown_flag(args: &[String]) -> Option<&String> {
@@ -90,16 +89,15 @@ pub fn handle(args: &[String]) -> Option<i32> {
     if has(args, "--report") {
         return Some(report());
     }
-    // On Linux, Preflight comes from the AUR, and your AUR helper updates it.
     for f in ["--update", "--rollback", "--install"] {
         if has(args, f) {
-            eprintln!("{f} isn't used on Linux any more: {AUR_LINE}");
+            eprintln!("{f} isn't used any more: {UPDATE_LINE}");
             return Some(1);
         }
     }
     if has(args, "--uninstall") {
         // A package's files belong to the package manager.
-        if crate::update::managed_install().is_some() {
+        if crate::update::managed_install() {
             eprintln!(
                 "Stream Preflight was installed by your package manager, so remove it there (for example: sudo pacman -R stream-preflight-bin). Your settings and history in your home folder stay."
             );

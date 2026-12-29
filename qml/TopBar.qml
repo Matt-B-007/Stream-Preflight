@@ -76,17 +76,20 @@ Item {
             radius: 14
             color: Theme.accentBg
             border.color: Theme.accent
-            QQC2.Label { id: upd; anchors.centerIn: parent; text: "Update available"; color: Theme.accent; font.pixelSize: Theme.px(12) }
-            QQC2.ToolTip.visible: updMouse.containsMouse
-            QQC2.ToolTip.text: bar.sh.update ? "Version " + bar.sh.update.version + " is out. Update with your AUR helper (for example: paru -Syu)." : ""
+            QQC2.Label { id: upd; anchors.centerIn: parent; text: bar.sh.update?.done ? "Restart to update" : "Update available"; color: Theme.accent; font.pixelSize: Theme.px(12) }
+            QQC2.ToolTip.visible: updMouse.containsMouse && !updMenu.visible
+            QQC2.ToolTip.text: bar.sh.update ? "Version " + bar.sh.update.version + (bar.sh.update.done ? " is installed." : " is out.") : ""
             MouseArea { id: updMouse; anchors.fill: parent; hoverEnabled: true; onClicked: updMenu.popup(parent, 0, parent.height + 4) }
             Accessible.role: Accessible.Button
-            Accessible.name: "Update available"
+            Accessible.name: upd.text
             QQC2.Menu {
                 id: updMenu
-                QQC2.MenuItem { text: "Version " + (bar.sh.update?.version ?? "") + " is out: update with your AUR helper"; enabled: false }
+                QQC2.MenuItem {
+                    text: bar.sh.update?.done ? "Restart Preflight" : "Install version " + (bar.sh.update?.version ?? "")
+                    onTriggered: Store.act(bar.sh.update?.done ? "update_restart" : "update_install")
+                }
                 QQC2.MenuItem { text: "Settings › About"; onTriggered: Store.act("settings_tab", 2) }
-                QQC2.MenuItem { text: "Skip this version"; onTriggered: Store.act("update_skip") }
+                QQC2.MenuItem { text: "Skip this version"; enabled: !bar.sh.update?.done; onTriggered: Store.act("update_skip") }
             }
         }
         RowLayout {

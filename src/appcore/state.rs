@@ -168,6 +168,8 @@ impl App {
             shortcuts_open: false,
             tour: None,
             update_notified: false,
+            install: None,
+            install_rx: None,
             conn_rx: None,
             toast: None,
             crash_notice: crate::logger::unclean_last_time(),

@@ -58,7 +58,7 @@ pub fn ask_tray_to_exit() {
 }
 
 fn spawn_self(args: &[&str]) -> bool {
-    let Ok(exe) = std::env::current_exe() else {
+    let Some(exe) = crate::util::own_exe() else {
         return false;
     };
     let mut c = std::process::Command::new(exe);
@@ -72,11 +72,25 @@ fn spawn_self(args: &[&str]) -> bool {
 /// From the window: start the tray-only mode (the window then closes, and
 /// the tray-only copy waits for that instead of stepping aside).
 pub fn start_tray_process() -> bool {
-    let Ok(exe) = std::env::current_exe() else {
+    let Some(exe) = crate::util::own_exe() else {
         return false;
     };
     std::process::Command::new(exe)
         .arg("--tray")
+        .env(crate::instance::RESTART_ENV, "1")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .is_ok()
+}
+
+/// Opens the window again after an update; the new copy waits for this one.
+pub fn restart_window() -> bool {
+    let Some(exe) = crate::util::own_exe() else {
+        return false;
+    };
+    std::process::Command::new(exe)
         .env(crate::instance::RESTART_ENV, "1")
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())

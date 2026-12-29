@@ -2,6 +2,14 @@
 //! Background work: scans, polls and what they bring back.
 
 use super::*;
+use crate::update::Progress;
+use serde_json::{Value, json};
+
+/// Link and address of the README's install section.
+const STEPS: [&str; 2] = [
+    "Install steps",
+    "https://github.com/Matt-B-007/Stream-Preflight#install-cachyos",
+];
 
 /// Reads OBS through the shared connection, or directly if it isn't running.
 pub(super) fn obs_now(
@@ -351,12 +359,13 @@ impl App {
             }
             self.recompute();
         }
-        // Once a day, if allowed: read GitHub's public release list. Nothing about you is sent.
+        // Once a day (and at start while an update waits), if allowed: read GitHub's public release list. Nothing about you is sent.
         let now_unix = crate::util::unix_now();
         if self.st.updates_auto
             && self.update_rx.is_none()
             && self.update_result.is_none()
-            && now_unix - self.st.last_update_check > 24 * 3600
+            && (now_unix - self.st.last_update_check > 24 * 3600
+                || crate::update::is_newer(&self.st.update_known))
         {
             self.st.last_update_check = now_unix;
             self.st.save();
@@ -374,14 +383,31 @@ impl App {
             self.update_notified = true;
             let (t, b) = (
                 format!("Stream Preflight v{} is available", u.latest),
-                "Update it with your AUR helper (for example: paru -Syu).".to_string(),
+                "Install it in Settings › About.".to_string(),
             );
             self.notify_away(ctx, &t, &b);
+        }
+        if let Some(rx) = &self.install_rx {
+            let mut over = false;
+            while let Ok(p) = rx.try_recv() {
+                over = matches!(p, Progress::Done | Progress::Failed(_));
+                if let Some(i) = &mut self.install {
+                    i.1 = p;
+                }
+            }
+            if over {
+                self.install_rx = None;
+            }
         }
         if let Some(rx) = &self.update_rx
             && let Ok(r) = rx.try_recv()
         {
-            if r.is_ok() {
+            if let Ok(u) = &r {
+                self.st.update_known = if u.newer {
+                    u.latest.clone()
+                } else {
+                    String::new()
+                };
                 self.st.last_update_check = crate::util::unix_now();
                 self.st.save();
             }
@@ -516,5 +542,103 @@ impl App {
             .iter()
             .find(|g| g.name == game)
             .and_then(|g| g.files.iter().filter_map(|f| f.modified).max())
+    }
+}
+
+impl App {
+    /// Settings › About › Install.
+    pub(super) fn install_update(&mut self, ctx: &Ctx) {
+        self.go(Screen::Settings);
+        self.settings_tab = settings::TAB_UPDATES;
+        let Some(Ok(u)) = &self.update_result else {
+            return;
+        };
+        if !u.newer || self.install_rx.is_some() || self.install_done() {
+            return;
+        }
+        let u = u.clone();
+        // Installing takes CPU, disk and network, and a restart ends a test.
+        if self.live.is_some() || self.test_handle.is_some() {
+            self.install = Some((
+                u.latest,
+                Progress::Failed(
+                    "Not while you're live or testing. Try again when you're done.".into(),
+                ),
+            ));
+            return;
+        }
+        log::info!("User chose to install {}", u.latest);
+        self.install = Some((u.latest.clone(), Progress::Downloading));
+        let (tx, rx) = channel();
+        let c = ctx.clone();
+        std::thread::spawn(move || {
+            crate::update::install(&u, &|p| {
+                let _ = tx.send(p);
+                c.request_repaint();
+            });
+        });
+        self.install_rx = Some(rx);
+    }
+
+    pub(super) fn install_done(&self) -> bool {
+        matches!(self.install, Some((_, Progress::Done)))
+    }
+
+    /// Closes this window and opens the new version.
+    pub(super) fn restart_updated(&mut self, ctx: &Ctx) {
+        if !self.install_done() || self.live.is_some() || self.test_handle.is_some() {
+            return;
+        }
+        self.st.save();
+        if crate::traymode::restart_window() {
+            log::info!("Restarting into the new version");
+            self.quitting = true;
+            ctx.send(WinCmd::Close);
+        }
+    }
+
+    /// Settings › About: what's known about a new version, and the one button.
+    pub(super) fn snap_update(&self) -> Value {
+        if let Some((v, p)) = &self.install {
+            let busy = |t: String| json!({"text": t, "busy": true});
+            return match p {
+                Progress::Downloading => busy(format!("Downloading version {v}…")),
+                Progress::Checking => busy("Checking its signature and trying it…".into()),
+                Progress::Installing => {
+                    busy("Installing. Your desktop asks for your password.".into())
+                }
+                Progress::Done => {
+                    let wait = self.live.is_some() || self.test_handle.is_some();
+                    json!({
+                        "done": true,
+                        "text": if wait {
+                            format!("Version {v} is installed. Restart Preflight when you're done streaming or testing.")
+                        } else {
+                            format!("Version {v} is installed. Restart Preflight to use it.")
+                        },
+                        "button": if wait { Value::Null } else { json!(["Restart Preflight", "update_restart"]) },
+                    })
+                }
+                Progress::Failed(why) => json!({
+                    "text": why, "bad": true, "page": STEPS,
+                    "button": ["Try again", "update_install"],
+                }),
+            };
+        }
+        match &self.update_result {
+            Some(Ok(u)) if u.newer => match crate::update::can_install() {
+                Ok(()) => json!({
+                    "text": format!("Version {} is out. Preflight checks its signature, then pacman installs it with your password.", u.latest),
+                    "button": [format!("Install {}", u.latest), "update_install"], "page": ["Release page", u.url],
+                }),
+                Err(why) => {
+                    json!({"text": format!("Version {} is out. {why}", u.latest), "page": STEPS})
+                }
+            },
+            Some(Ok(_)) => json!({"text": "You have the newest version."}),
+            Some(Err(e)) => json!({"text": format!("Couldn't check: {e}")}),
+            None if self.update_rx.is_some() => json!({"text": "Checking…"}),
+            None => json!({"text": ""}),
+        }
     }
 }

@@ -48,7 +48,7 @@ Each platform's own guidance, checked in December 2026: Twitch about 6000 kbps f
 ## Updates and installing
 
 **How do updates work?**
-Updates come from the AUR, so your AUR helper installs them with the rest of your system. Once a day Preflight also checks GitHub's public release list and tells you when a new version is out (you can turn that off in **Settings › About**). The `-bin` package installs a build only if its checksum carries the maintainer's signature.
+Click **Update available** at the top, then **Install**. Preflight checks GitHub's public release list once a day (you can turn that off in **Settings › About**), and never installs anything by itself. It checks the new version's signature, checksum and self-test, then pacman installs it and your desktop asks for your password. If a check fails, the version you have stays.
 
 **I installed beta.14 or earlier with the one-line command.**
 That copy can't update to beta.15 or later, which need Qt. Run `stream-preflight --uninstall` (your settings and history stay), then `paru -S stream-preflight-bin`.

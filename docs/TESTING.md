@@ -1,6 +1,6 @@
-# Test checklist for beta.23 (the 1.0 candidate)
+# Test checklist for beta.24 (the 1.0 candidate)
 
-Everything planned for 1.0 is in beta.23, on CachyOS. Work through this list on a real setup before 1.0. Tick each line, and note the version, desktop (KDE or GNOME, Wayland or X11), GPU and OBS version at the top of your notes.
+Everything planned for 1.0 is in beta.24, on CachyOS. Work through this list on a real setup before 1.0. Tick each line, and note the version, desktop (KDE or GNOME, Wayland or X11), GPU and OBS version at the top of your notes.
 
 If something goes wrong: **Help › Report a problem**, read the report, and attach it to a GitHub issue.
 
@@ -8,10 +8,12 @@ If something goes wrong: **Help › Report a problem**, read the report, and att
 
 - [ ] Old one-line install from beta.14 present: `stream-preflight --uninstall` removes it and keeps settings and history.
 - [ ] Beta.14's own updater doesn't offer beta.15 or later (they need Qt, so they're AUR only).
+- [ ] Update button (from beta.24 on): **Update available › Install** downloads, asks for your password in a KDE prompt, installs and offers **Restart Preflight**, which opens the new version.
+- [ ] Cancelling the password prompt says nothing was changed, and **Try again** works.
 - [ ] AUR, binary: `packaging/aur/stream-preflight-bin` builds with `makepkg -si`, checks the signature in `prepare()`, pulls in Qt 6 and Kirigami, and installs to `/usr/bin` with one menu entry and the icon.
 - [ ] AUR, source: `packaging/aur/stream-preflight` builds, runs its tests and installs.
 - [ ] After an AUR install there's only one Stream Preflight in the app menu (the app doesn't add a second one).
-- [ ] `stream-preflight --update`, `--rollback` and `--install` say to use the AUR.
+- [ ] `stream-preflight --update`, `--rollback` and `--install` point to Settings › About.
 - [ ] Settings and history from beta.14 are all still there.
 
 ## 1b. The new window

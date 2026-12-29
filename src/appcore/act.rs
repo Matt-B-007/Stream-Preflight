@@ -446,6 +446,8 @@ impl App {
                 self.step = STEP_TEST;
                 self.start_scan(ctx.clone(), true);
             }
+            "update_install" => self.install_update(ctx),
+            "update_restart" => self.restart_updated(ctx),
             "update_skip" => {
                 if let Some(Ok(u)) = &self.update_result {
                     self.st.skipped_version = u.latest.clone();

@@ -111,6 +111,9 @@ pub struct Settings {
     pub updates_auto: bool,
     pub updates_beta: bool,
     pub skipped_version: String,
+    /// A newer version the last check found, so the next start looks again
+    /// and the notice doesn't vanish until tomorrow.
+    pub update_known: String,
     pub pending_recordings: Vec<PendingRecording>,
     /// Things moved aside for Undo, removed for good when the notice goes
     /// (or at the next start, if Preflight closed first).
@@ -241,6 +244,7 @@ impl Default for Settings {
             updates_auto: true,
             updates_beta: false,
             skipped_version: String::new(),
+            update_known: String::new(),
             pending_recordings: Vec::new(),
             undo_trash: Vec::new(),
             tour_pending: false,

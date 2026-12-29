@@ -49,7 +49,7 @@ pub fn set_autostart(on: bool, tray: bool) -> Result<(), String> {
         let _ = std::fs::remove_file(&f);
         return Ok(());
     }
-    let exe = std::env::current_exe().map_err(|e| format!("Couldn't find the program: {e}"))?;
+    let exe = crate::util::own_exe().ok_or("Couldn't find the program")?;
     let es = exe.to_string_lossy();
     let quoted = if es.contains(' ') {
         format!("\"{es}\"")
@@ -83,17 +83,17 @@ pub fn ensure() -> bool {
     // An AppImage moves its files on every run: point at the AppImage itself.
     let exe = match std::env::var("APPIMAGE") {
         Ok(a) if !a.is_empty() => std::path::PathBuf::from(a),
-        _ => match std::env::current_exe() {
-            Ok(e) => e,
-            Err(_) => return false,
+        _ => match crate::util::own_exe() {
+            Some(e) => e,
+            None => return false,
         },
     };
     let es = exe.to_string_lossy();
     if es.starts_with("/tmp/") || es.contains("/target/debug/") {
         return false;
     }
-    // A package (AUR) installs its own menu entry and icons in /usr/share.
-    if crate::update::managed_install().is_some() {
+    // The pacman package installs its own menu entry and icons in /usr/share.
+    if crate::update::managed_install() {
         return false;
     }
     let Some(base) = data_home() else {

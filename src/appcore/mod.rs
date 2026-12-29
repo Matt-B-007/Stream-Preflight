@@ -306,6 +306,9 @@ pub struct App {
     /// The tour's current step.
     tour: Option<usize>,
     update_notified: bool,
+    /// Installing an update: its version, how far it is, and the next steps.
+    install: Option<(String, crate::update::Progress)>,
+    install_rx: Option<Receiver<crate::update::Progress>>,
     conn_rx: Option<Receiver<(Option<ObsSnapshot>, Option<String>)>>,
     toast: Option<undo::Toast>,
     /// "Stream Preflight closed unexpectedly last time".

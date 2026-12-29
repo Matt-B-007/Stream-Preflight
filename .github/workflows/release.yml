@@ -18,7 +18,7 @@ jobs:
     name: Build, sign and publish (draft first)
     runs-on: ubuntu-24.04
     # Arch Linux, like CI: the program links Arch's Qt 6 and Kirigami, and
-    # it's for the stream-preflight-bin AUR package.
+    # it ships as a pacman package.
     container: archlinux:base-devel
     env:
       MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
@@ -71,14 +71,28 @@ jobs:
       - name: Self-test the release build (--self-test --quick)
         run: target/release/stream-preflight --self-test --quick
 
-      - name: Package (stream-preflight-arch.gz, SHA256SUMS)
-        # Not called stream-preflight-linux.gz: beta.14's self-updater looks
-        # for that name, so it doesn't offer this build (which needs Qt).
+      - name: Build the pacman package (scripts/make-package.sh)
+        # What Preflight's Update button installs.
+        run: sh scripts/make-package.sh target/release/stream-preflight "$TAG" dist
+
+      - name: Install the package here and run it (pacman -U, --version, --self-test --quick)
         run: |
-          mkdir -p dist
+          pacman -U --noconfirm dist/stream-preflight-bin.pkg.tar.zst
+          got="$(/usr/bin/stream-preflight --version)"
+          if [ "v$got" != "$TAG" ]; then
+            echo "::error::The package holds version $got, not $TAG."
+            exit 1
+          fi
+          /usr/bin/stream-preflight --self-test --quick
+
+      - name: Pack the plain program and list checksums (stream-preflight-arch.gz, SHA256SUMS)
+        # The .gz is for the AUR's stream-preflight-bin. Not called
+        # stream-preflight-linux.gz: beta.14's self-updater looks for that
+        # name, so it doesn't offer this build (which needs Qt).
+        run: |
           gzip -9 -n -c target/release/stream-preflight > dist/stream-preflight-arch.gz
           cd dist
-          sha256sum stream-preflight-arch.gz > SHA256SUMS
+          sha256sum stream-preflight-arch.gz stream-preflight-bin.pkg.tar.zst > SHA256SUMS
           cat SHA256SUMS
 
       - name: Sign SHA256SUMS (minisign)
@@ -99,7 +113,9 @@ jobs:
         if: ${{ !github.event.repository.private }}
         uses: actions/attest-build-provenance@v4
         with:
-          subject-path: dist/stream-preflight-arch.gz
+          subject-path: |
+            dist/stream-preflight-arch.gz
+            dist/stream-preflight-bin.pkg.tar.zst
 
       - name: Create a draft release and upload the files
         run: |
@@ -116,7 +132,8 @@ jobs:
           esac
           gh release create "$TAG" --draft --verify-tag $pre \
             --title "Stream Preflight $TAG" --notes-file notes.md \
-            dist/stream-preflight-arch.gz dist/SHA256SUMS dist/SHA256SUMS.minisig
+            dist/stream-preflight-bin.pkg.tar.zst dist/stream-preflight-arch.gz \
+            dist/SHA256SUMS dist/SHA256SUMS.minisig
 
       - name: Publish the release
         run: gh release edit "$TAG" --draft=false

@@ -10,6 +10,10 @@ A refactor with no behaviour changes, kept apart from features so any bug can be
 4. **Always send every field.** Rust fills every snapshot field, with empty defaults, so the QML can drop most of its `!!(…)` and `x ? x.y : ""` guards (about 300).
 5. **Small tidy-ups.** Replace the `unwrap()` calls in `analysis.rs` and `autoread.rs` (about 30) with handled errors, and make the JSON keys consistent.
 
+## beta.24: updates from GitHub (built 2026-12-29)
+
+The packages aren't on the AUR, so nothing could update Preflight. Done: a signed pacman package on each release and an Install button. Still open: whether to publish on the AUR too.
+
 ## beta.23: a calmer flow (built 2026-12-29)
 
 Mockup: the bottom row of https://claude.ai/artifact/SdV79hMsx4XDnMEytvEu5s, approved 2026-12-29. Done: Get started alone on first run, Fixes led by the change, Later and Don't suggest again, Live before you stream, no repeated tip on Test. Kept from before though the mockup left it out: **Hide** on Get started.

@@ -171,8 +171,8 @@ for f in scripts/*.sh tools/*; do
     fi
 done
 
-step "Check AUR PKGBUILDs (bash -n, then shellcheck)"
-for f in packaging/aur/*/PKGBUILD; do
+step "Check PKGBUILDs (bash -n, then shellcheck)"
+for f in packaging/aur/*/PKGBUILD packaging/release/PKGBUILD; do
     [ -f "$f" ] || continue
     printf '  %s\n' "$f"
     # makepkg reads the package variables (SC2034: "appears unused") and
@@ -183,6 +183,23 @@ for f in packaging/aur/*/PKGBUILD; do
         fail "$f: shellcheck findings"
     fi
 done
+
+# The release package and the AUR's -bin package must need the same things.
+bin_deps="$(sed -n '/^depends=/p; /^optdepends=/,/)$/p' packaging/aur/stream-preflight-bin/PKGBUILD)"
+rel_deps="$(sed -n '/^depends=/p; /^optdepends=/,/)$/p' packaging/release/PKGBUILD)"
+if [ "$bin_deps" != "$rel_deps" ]; then
+    fail "packaging/release and packaging/aur/stream-preflight-bin list different dependencies"
+fi
+
+step "Build the pacman package (scripts/make-package.sh)"
+pkg_out="$(mktemp -d)"
+version="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)"
+if ! command -v makepkg >/dev/null 2>&1; then
+    printf '  Skipped: makepkg is only on Arch-based systems. CI runs this.\n'
+elif ! sh scripts/make-package.sh target/debug/stream-preflight "v$version" "$pkg_out"; then
+    fail "the pacman package didn't build"
+fi
+rm -rf "$pkg_out"
 
 step "Check GitHub files (YAML parses)"
 for f in .github/workflows/*.yml .github/ISSUE_TEMPLATE/*.yml; do

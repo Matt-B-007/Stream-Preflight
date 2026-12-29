@@ -18,23 +18,7 @@ Dark or light follows your desktop; change it in **Settings › General**.
 
 ## Install (CachyOS)
 
-Stream Preflight comes from the AUR, so your AUR helper installs it and keeps it up to date:
-
-```sh
-paru -S stream-preflight-bin   # the signed release build (or: yay -S stream-preflight-bin)
-paru -S stream-preflight       # or build it from source
-```
-
-The `-bin` package checks the release's signature against the maintainer's keys before it installs. Both pull in Qt 6 and Kirigami (KDE's toolkit, which the window is built with). For KDE's own look on buttons and menus, also install `qqc2-desktop-style` (Plasma usually has it already). The PKGBUILDs live in [`packaging/aur`](packaging/aur).
-
-**Installed beta.14 or earlier with the old one-line command?** Remove that copy first (your settings and history stay from beta.9 on; for older ones see the [FAQ](docs/FAQ.md)), then install from the AUR:
-
-```sh
-stream-preflight --uninstall
-paru -S stream-preflight-bin
-```
-
-**Not on the AUR yet?** Until the package is published, install it from this repository instead (it does the same signature check):
+Paste this in a terminal. It builds a normal pacman package from the newest signed release and checks the signature first:
 
 ```sh
 git clone https://github.com/Matt-B-007/Stream-Preflight.git
@@ -42,11 +26,21 @@ cd Stream-Preflight/packaging/aur/stream-preflight-bin
 makepkg -si
 ```
 
+It pulls in Qt 6 and Kirigami (KDE's toolkit, which the window is built with). For KDE's own look on buttons and menus, also install `qqc2-desktop-style` (Plasma usually has it already). To remove it: `sudo pacman -R stream-preflight-bin`.
+
+**Installed beta.14 or earlier with the old one-line command?** Remove that copy first with `stream-preflight --uninstall` (your settings and history stay from beta.9 on; for older ones see the [FAQ](docs/FAQ.md)).
+
+The packages aren't on the AUR yet. The files for it are in [`packaging/aur`](packaging/aur).
+
 Stream Preflight is built and tested only on CachyOS. Other Arch-based systems may work but aren't supported, and there's no Windows or macOS version.
 
 ## Updates
 
-Your AUR helper installs updates with the rest of your system (for example `paru -Syu`). Preflight also checks GitHub's public list of releases once a day and tells you when a new version is out (turn that off in **Settings › About**; **Skip this version** hides one). It only counts a release that has the program, `SHA256SUMS` and its signature. The `-bin` package checks that signature against the maintainer's keys (a main key and an offline backup key; either is accepted) before it installs. Your settings always stay.
+Preflight looks at GitHub's public list of releases once a day (turn that off in **Settings › About**; **Skip this version** hides one). When there's a new one, click **Update available** at the top and **Install**. Nothing installs by itself.
+
+Before anything changes, Preflight checks the release's signature against the maintainer's keys (a main key and an offline backup key; either is accepted), checks the download against the signed checksum, and runs the new version's self-test. Then pacman installs it, and your desktop asks for your password. If any check fails, the version you have stays. Your settings always stay.
+
+This works for the `stream-preflight-bin` package, however you installed it. If you built `stream-preflight` from source, update it the same way.
 
 **Betas** are named after the next version: `v0.1.0-beta.15` comes before `v0.1.0`.
 

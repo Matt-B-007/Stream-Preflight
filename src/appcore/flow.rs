@@ -92,14 +92,12 @@ pub(super) fn matches(query: &str) -> Vec<(&'static str, Cmd)> {
 }
 
 /// What's new, in plain words (the changelog has the technical details).
-pub(super) const WHATS_NEW_SUMMARY: &str = "A calmer flow: one thing at a time.";
-pub(super) const WHATS_NEW: [&str; 7] = [
-    "Fixes: the headline is the change to make, and every fix in the round is listed beside it.",
-    "Later moves on to the next fix. Don't suggest again hides one for good; Details can bring it back.",
-    "Live says whether you're ready and shows your last stream, before you start streaming.",
-    "First time here: the Deck shows two steps and nothing else until they're done.",
-    "Test: the steps say it all, so the tip above them is gone.",
-    "Ready to go live now always means you've run a test too.",
+pub(super) const WHATS_NEW_SUMMARY: &str = "Preflight can install its own updates.";
+pub(super) const WHATS_NEW: [&str; 5] = [
+    "When a new version is out, click Update available at the top, then Install.",
+    "Preflight checks its signature and tries it first. Then pacman installs it with your password.",
+    "Nothing installs by itself, and never while you're live or testing.",
+    "An update you haven't installed yet stays visible when you reopen Preflight.",
     "Please report anything that looks wrong or doesn't work: Help › Report a problem.",
 ];
 
@@ -154,6 +152,9 @@ impl App {
             Cmd::CheckUpdates => {
                 self.settings_tab = settings::TAB_UPDATES;
                 self.go(Screen::Settings);
+                if matches!(self.install, Some((_, crate::update::Progress::Failed(_)))) {
+                    self.install = None;
+                }
                 if self.update_rx.is_none() {
                     let (tx, rx) = std::sync::mpsc::channel();
                     let beta = self.st.updates_beta;

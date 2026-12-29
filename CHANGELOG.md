@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.1.0-beta.24
+
+Preflight can install its own updates from GitHub again, as a normal pacman package.
+
+- **Install button.** Click **Update available** at the top, or go to **Settings › About**. Preflight downloads the new version, then pacman installs it and your desktop asks for your password. **Restart Preflight** opens the new version. Nothing installs by itself, and not while you're live or testing.
+- **Checked before anything changes.** The signature (either of the maintainer's two keys), that it was signed for this version, the checksum, and the new version's own self-test on your PC. If one fails, the version you have stays and Preflight says why.
+- **Each release has a pacman package,** `stream-preflight-bin.pkg.tar.zst`. The release workflow installs and runs it before publishing.
+- **An update you haven't installed stays visible.** The notice used to vanish until the next day if you closed and reopened Preflight.
+- **From beta.23 or older:** those versions can't do this yet, so install beta.24 once by hand (see the README). After that, use the button.
+- The README no longer sends you to the AUR, where the packages aren't published.
+
 ## v0.1.0-beta.23
 
 A calmer flow, from an approved mockup. Nothing about the test or how fixes are found has changed.

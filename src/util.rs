@@ -711,6 +711,16 @@ fn scrub_mac(s: &str) -> String {
     out
 }
 
+/// This program's path. After pacman replaces the file, Linux adds
+/// " (deleted)" to the old one's name; the new program is at the plain path.
+pub fn own_exe() -> Option<std::path::PathBuf> {
+    let p = std::env::current_exe().ok()?;
+    Some(match p.to_string_lossy().strip_suffix(" (deleted)") {
+        Some(plain) => std::path::PathBuf::from(plain),
+        None => p,
+    })
+}
+
 /// Starts a helper program (a file manager, a text editor) and collects it
 /// when it ends, so no finished-but-uncollected process is left behind.
 pub fn run_and_forget(cmd: &mut std::process::Command) {
