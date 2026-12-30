@@ -4,6 +4,49 @@
 use super::*;
 use serde_json::{Value, json};
 
+/// A recording shorter than this says too little to judge.
+const AUTO_MIN_SECONDS: f32 = 60.0;
+
+/// Why a recording can't be judged, or None when it can.
+fn too_little(seconds: f32, game: bool) -> Option<String> {
+    if seconds < AUTO_MIN_SECONDS {
+        Some(format!(
+            "That recording was {}: too short to judge. Your last result stays.",
+            crate::streamwatch::fmt_t(seconds)
+        ))
+    } else if !game {
+        Some("No game ran during that recording, so your last result stays.".into())
+    } else {
+        None
+    }
+}
+
+/// Should this recording be measured now? Each one is measured once, also
+/// when it runs longer than Preflight measures.
+fn auto_step(
+    on: bool,
+    live: bool,
+    busy: bool,
+    recording: Option<f32>,
+    seen: &mut Option<f32>,
+) -> bool {
+    let Some(secs) = recording else {
+        // Streaming hides the recording's state, so remember it until then.
+        if !live {
+            *seen = None;
+        }
+        return false;
+    };
+    if !on || live {
+        return false;
+    }
+    // Shorter than before: a new recording, started between two looks.
+    let same = seen.is_some_and(|s| secs + 0.5 >= s);
+    *seen = Some(secs);
+    // Something is measuring already, or this one was: leave it.
+    !same && !busy
+}
+
 /// One tile of the readings strip: name, value, sparkline, colour.
 pub(super) type Reading = (&'static str, String, Vec<f32>, Tone);
 
@@ -611,6 +654,7 @@ impl App {
         }
         json!({
             "view": "start",
+            "auto": self.st.measure_recordings,
             "quick": self.quick_next,
             "stream": self.show_bw_help,
             "twitch": self.show_bw_help && platforms.iter().any(|p| p == "Twitch"),
@@ -668,7 +712,7 @@ impl App {
                 "Keep playing normally".to_string(),
                 "Fast motion helps: a fight or a drive is ideal.".to_string(),
             )
-        } else if shots < livetest::PREVIEW_SHOTS {
+        } else if shots < livetest::PREVIEW_SHOTS && !self.auto_test {
             (
                 "Keep playing a few seconds more".to_string(),
                 format!(
@@ -678,7 +722,11 @@ impl App {
             )
         } else {
             (
-                "All done: stop recording in OBS".to_string(),
+                if self.auto_test {
+                    "That's enough to judge. Stop when you like.".to_string()
+                } else {
+                    "All done: stop recording in OBS".to_string()
+                },
                 "Your results appear as soon as the recording stops.".to_string(),
             )
         };
@@ -725,6 +773,7 @@ impl App {
             .collect();
         json!({
             "view": "running",
+            "own": self.auto_test || self.st.measure_recordings,
             "head": head, "sub": sub,
             "left": mmss(left), "of": mmss(target),
             "frac": (elapsed / target.max(1.0)).clamp(0.0, 1.0),
@@ -977,6 +1026,10 @@ impl App {
     }
 
     pub(super) fn start_test(&mut self, ctx: &Ctx, system_only: bool) {
+        self.start_test_as(ctx, system_only, false);
+    }
+
+    fn start_test_as(&mut self, ctx: &Ctx, system_only: bool, own_recording: bool) {
         self.test_counter += 1;
         // Every retest is compared with the test before it (same game only),
         // so the before/after shows whether or not "Check my changes" was used.
@@ -1025,10 +1078,74 @@ impl App {
             audio_roles,
             target_secs,
             need_stream,
+            own_recording,
         };
+        self.auto_test = own_recording;
+        self.auto_drop = false;
         log::info!("Watching for a recording (system only: {system_only})");
         self.fail_banner = None;
         self.test_handle = Some(livetest::start(cfg, ctx.waker()));
+    }
+
+    /// "Measure every recording by itself": OBS started recording outside a
+    /// test, so measure it. The recording is the user's, never Preflight's.
+    pub(super) fn auto_measure_tick(&mut self, ctx: &Ctx) {
+        let recording = match &self.watch {
+            Some(w) => match w.state.lock() {
+                Ok(mut g) => {
+                    g.want_recording = self.st.measure_recordings;
+                    g.recording
+                }
+                Err(_) => return,
+            },
+            None => None,
+        };
+        // Streaming started too: that's a stream, and it's watched as one.
+        if self.auto_test && self.live.is_some() && !self.auto_drop {
+            log::info!("A stream started, so this recording isn't measured by itself");
+            self.drop_auto_test();
+        }
+        let step = auto_step(
+            self.st.measure_recordings,
+            self.live.is_some(),
+            self.test_handle.is_some(),
+            recording,
+            &mut self.auto_seen,
+        );
+        if step && self.scan.is_none() && self.install_rx.is_none() {
+            log::info!("OBS started recording: measuring it");
+            let (quick, stream) = (self.quick_next, self.show_bw_help);
+            (self.quick_next, self.show_bw_help) = (false, false);
+            self.start_test_as(ctx, false, true);
+            (self.quick_next, self.show_bw_help) = (quick, stream);
+        }
+    }
+
+    /// Stops the automatic measurement without a result.
+    pub(super) fn drop_auto_test(&mut self) {
+        if !self.auto_test {
+            return;
+        }
+        self.auto_drop = true;
+        if let Some(h) = &self.test_handle {
+            h.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+
+    /// An automatic measurement ended. Returns it when it can be judged, with
+    /// the recording's path taken out: it's the user's file.
+    pub(super) fn auto_result(&mut self, ctx: &Ctx, r: TestResult) -> Option<TestResult> {
+        self.auto_test = false;
+        if std::mem::take(&mut self.auto_drop) {
+            return None;
+        }
+        let game = r.game_running.is_some() || r.game_guess.is_some();
+        if let Some(why) = too_little(r.seconds, game) {
+            log::info!("The recording wasn't judged: {why}");
+            self.toast(ctx, why);
+            return None;
+        }
+        Some(r)
     }
 
     pub(super) fn stop_watching_if_idle(&mut self) {
@@ -1041,6 +1158,11 @@ impl App {
 
     pub(super) fn on_test_done(&mut self, ctx: &Ctx, r: TestResult) {
         let mut r = r;
+        // With every recording measured, a recording is the user's own even
+        // when the Test page was open: never offered for deletion.
+        if self.st.measure_recordings {
+            r.live_rec_path = r.recording_path.take().or(r.live_rec_path);
+        }
         self.name_unknown_game(&mut r);
         if r.obs_settings.is_none() {
             r.obs_settings = self
@@ -1178,6 +1300,11 @@ impl App {
     }
 
     pub(super) fn start_preview(&mut self, ctx: &Ctx, t: &TestResult) {
+        // Your own recording: no pictures were taken, so there's no preview.
+        if t.preview_shots.is_empty() && self.st.measure_recordings {
+            self.preview = None;
+            return;
+        }
         if t.preview_shots.is_empty() {
             self.preview = Some(crate::preview::build(&[], None, 60.0, None));
             self.auto_clean_recording(ctx);
@@ -1284,4 +1411,43 @@ impl App {
 pub(super) fn mmss(secs: f32) -> String {
     let s = secs.max(0.0) as u32;
     format!("{}:{:02}", s / 60, s % 60)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_recording_is_measured_once() {
+        let mut seen = None;
+        assert!(!auto_step(false, false, false, Some(3.0), &mut seen));
+        assert!(auto_step(true, false, false, Some(3.0), &mut seen));
+        // Still the same one, also after measuring stopped at 10 minutes.
+        assert!(!auto_step(true, false, true, Some(6.0), &mut seen));
+        assert!(!auto_step(true, false, false, Some(700.0), &mut seen));
+        // Paused: its clock stands still.
+        assert!(!auto_step(true, false, false, Some(700.0), &mut seen));
+        // Stopped, then a new one.
+        assert!(!auto_step(true, false, false, None, &mut seen));
+        assert!(auto_step(true, false, false, Some(2.0), &mut seen));
+        // Restarted between two looks.
+        assert!(!auto_step(true, false, false, Some(50.0), &mut seen));
+        assert!(auto_step(true, false, false, Some(1.0), &mut seen));
+    }
+
+    #[test]
+    fn a_recording_beside_a_stream_or_a_test_is_left_alone() {
+        let mut seen = None;
+        assert!(!auto_step(true, true, false, None, &mut seen));
+        assert!(!auto_step(true, false, true, Some(3.0), &mut seen));
+        // The test ends while it still records: not measured again.
+        assert!(!auto_step(true, false, false, Some(130.0), &mut seen));
+    }
+
+    #[test]
+    fn short_or_gameless_recordings_give_no_verdict() {
+        assert!(too_little(20.0, true).is_some());
+        assert!(too_little(300.0, false).is_some());
+        assert_eq!(too_little(61.0, true), None);
+    }
 }

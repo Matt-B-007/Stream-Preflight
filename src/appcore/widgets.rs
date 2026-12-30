@@ -122,6 +122,14 @@ pub(super) fn lower_first(s: &str) -> String {
     }
 }
 
+pub(super) fn upper_first(s: &str) -> String {
+    let mut c = s.chars();
+    match c.next() {
+        Some(f) => format!("{}{}", f.to_uppercase(), c.as_str()),
+        None => String::new(),
+    }
+}
+
 pub(super) fn style_label(s: Style) -> &'static str {
     match s {
         Style::Competitive => "Competitive",

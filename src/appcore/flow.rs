@@ -92,12 +92,12 @@ pub(super) fn matches(query: &str) -> Vec<(&'static str, Cmd)> {
 }
 
 /// What's new, in plain words (the changelog has the technical details).
-pub(super) const WHATS_NEW_SUMMARY: &str = "Preflight can install its own updates.";
+pub(super) const WHATS_NEW_SUMMARY: &str = "One plain answer: Not yet, Almost or Go.";
 pub(super) const WHATS_NEW: [&str; 5] = [
-    "When a new version is out, click Update available at the top, then Install.",
-    "Preflight checks its signature and tries it first. Then pacman installs it with your password.",
-    "Nothing installs by itself, and never while you're live or testing.",
-    "An update you haven't installed yet stays visible when you reopen Preflight.",
+    "The Deck says if you can go live, what to fix first, and has one checklist.",
+    "After a fix, your next stream or test shows whether it helped, with both numbers.",
+    "Live › Shrink to a strip: only the essentials, for a small screen beside your game.",
+    "New, off until you turn it on: measure every OBS recording by itself (Settings › OBS & PCs).",
     "Please report anything that looks wrong or doesn't work: Help › Report a problem.",
 ];
 

@@ -86,6 +86,9 @@ impl App {
             net: None,
             test: None,
             test_handle: None,
+            auto_test: false,
+            auto_drop: false,
+            auto_seen: None,
             watch_retry_at: 0.0,
             want_new_test: false,
             analysis: std::rc::Rc::new(Analysis::default()),
@@ -196,7 +199,8 @@ impl App {
             also_net: None,
             clock: 0.0,
         };
-        if pending_crashes > 0 {
+        // Said once: the notice from the log covers the same crash.
+        if pending_crashes > 0 && app.crash_notice.is_none() {
             app.fail_banner = Some("Preflight closed unexpectedly last time.".into());
         }
         app.set_streams(crate::streamwatch::past_streams());

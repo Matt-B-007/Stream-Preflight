@@ -316,16 +316,6 @@ fn screen_name(s: Screen, step: u8) -> &'static str {
     }
 }
 
-/// A score's word: Great 90+, Good 75+, Needs work 50+, else Rough.
-pub(super) fn score_word(score: u8) -> &'static str {
-    match score {
-        90.. => "Great",
-        75.. => "Good",
-        50.. => "Needs work",
-        _ => "Rough",
-    }
-}
-
 trait NoticeDefault {
     fn unwrap_or_default_notice(self) -> (String, Tone);
 }

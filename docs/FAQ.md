@@ -37,10 +37,13 @@ Yes. **Hide to tray (keeps measuring)** under the test, or minimize it. Turn on 
 **What happens to the test recording?**
 It stays where OBS saved it. Preflight offers to delete it afterwards, and **Settings** can delete test recordings automatically. It never deletes anything else.
 
+**Can it measure without starting a test?**
+Yes: turn on **Measure every recording by itself** (Test, or **Settings › OBS & PCs**). Then every OBS recording of a minute or more with a game running is measured, up to 10 minutes. With it on, Preflight never offers any recording for deletion. It needs the window opened once; after that it also works from the tray.
+
 ## Scores
 
 **What do the numbers mean?**
-**How smooth it ran** is measured by a test. **Your settings** is read from OBS, your game and your PC. The Deck's big number is the weaker of the two, so it never hides a problem. 90 and up is Great, 75 and up Good, 50 and up Needs work, below that Rough.
+**How smooth it ran** is measured by a test. **Your settings** is read from OBS, your game and your PC. The small score on the Deck is the weaker of the two, so it never hides a problem. 90 and up is Great, 75 and up Good, 50 and up Needs work, below that Rough.
 
 **Where do the bitrate numbers come from?**
 Each platform's own guidance, checked in December 2026: Twitch about 6000 kbps for 1080p60 with H.264 (higher only with Enhanced Broadcasting), YouTube about 17000 kbps for 1080p60 with H.264 or 12000 with AV1 or HEVC, and Kick up to about 8000 kbps. Preflight also keeps your bitrate under about 75% of your slowest measured upload.

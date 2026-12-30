@@ -147,6 +147,11 @@ pub struct WatchState {
     pub live: Option<LiveStatus>,
     /// A stream that just ended; the app takes it to show a notice.
     pub finished: Option<StreamLog>,
+    /// The app wants to know when OBS records ("Measure every recording").
+    pub want_recording: bool,
+    /// While not streaming, and only when wanted: how long OBS has been
+    /// recording, in seconds. None when it isn't.
+    pub recording: Option<f32>,
 }
 
 pub struct WatchHandle {
@@ -279,6 +284,9 @@ fn run(
         }
         if let Ok(mut g) = st.lock() {
             g.connected = client.is_some();
+            if client.is_none() {
+                g.recording = None;
+            }
         }
         if client.is_none() && Instant::now() >= next_try {
             connect(&mut client, &mut last_err);
@@ -404,8 +412,19 @@ fn run(
                     &ctx,
                 );
             }
+            let want = st.lock().is_ok_and(|s| s.want_recording);
+            let recording = want
+                .then(|| read_record(c))
+                .flatten()
+                .filter(|r| r.active)
+                .map(|r| r.seconds);
             if let Ok(mut s) = st.lock() {
                 s.live = None;
+                // The window sleeps when idle, so tell it when this changes.
+                if s.recording.is_some() != recording.is_some() {
+                    ctx.request_repaint();
+                }
+                s.recording = recording;
             }
             next_status = Instant::now() + Duration::from_secs(3);
             continue;

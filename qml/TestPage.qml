@@ -116,6 +116,15 @@ ColumnLayout {
                 model: p.quick_notes || []
                 delegate: Body { required property var modelData; text: modelData.text; size: 12; color: Theme.tone(modelData.tone); Layout.fillWidth: true }
             }
+            TickBox {
+                text: "Measure every recording by itself"
+                checked: !!p.auto
+                onToggled: Store.act("measure_recordings", checked)
+            }
+            Body {
+                text: "Press record in OBS any time and Preflight measures it, with nothing to start here. Also from the tray, once the window has been opened. While this is on, your recordings are never offered for deletion."
+                size: 12; color: Theme.muted; Layout.fillWidth: true; Layout.leftMargin: 32
+            }
             LinkButton {
                 text: "Test without OBS"
                 tint: Theme.textSoft
@@ -225,7 +234,7 @@ ColumnLayout {
                     CheckLine { done: modelData.done; text: modelData.text; Layout.fillWidth: true; Layout.topMargin: 6; Layout.bottomMargin: 4 }
                 }
             }
-            Body { text: "Preflight only reads OBS and your PC. You can delete the test recording afterwards."; size: 12; color: Theme.muted; Layout.fillWidth: true; Layout.topMargin: 6 }
+            Body { text: p.own ? "Preflight only reads OBS and your PC. This recording is yours: Preflight never deletes it." : "Preflight only reads OBS and your PC. You can delete the test recording afterwards."; size: 12; color: Theme.muted; Layout.fillWidth: true; Layout.topMargin: 6 }
         }
     }
 

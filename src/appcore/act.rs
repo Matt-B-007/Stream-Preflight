@@ -40,7 +40,7 @@ impl App {
             }
             // ---- Deck and Get started
             "fixes" => self.do_act(ctx, NextAct::Step(STEP_FIXES)),
-            "setup" => self.go(Screen::Details),
+            "show_fix" => self.show_first_fix(ctx),
             "arm_test" => self.do_act(ctx, NextAct::ArmTest),
             "quick_test" => {
                 self.quick_next = true;
@@ -273,7 +273,6 @@ impl App {
                 }
                 _ => {}
             },
-            "review" => self.review_skipped(),
             // ---- Setup
             "rescan" => {
                 self.net = None;
@@ -566,6 +565,15 @@ impl App {
                 self.st.inflight_auto = on;
                 self.st.save();
             }
+            "measure_recordings" => {
+                self.st.measure_recordings = on;
+                self.st.save();
+                if !on {
+                    self.drop_auto_test();
+                }
+            }
+            // The Live strip is only a different shape of the window.
+            "strip" => {}
             // ---- The window
             "close_requested" => ctx.request_close(),
             "focus" => ctx.set_focused(on),
@@ -652,36 +660,6 @@ impl App {
         }
         self.st.save();
         self.recompute();
-    }
-
-    /// Ready to go live › "Go to Fixes": back to the first skipped one.
-    fn review_skipped(&mut self) {
-        if let Some(pos) = self
-            .fix_queue
-            .iter()
-            .position(|i| self.skipped.contains(&i.id) && !analysis::is_optional(i))
-        {
-            self.fix_idx = pos;
-            self.skipped.retain(|id| id != &self.fix_queue[pos].id);
-            self.detected = None;
-        } else if self.fix_idx >= self.fix_queue.len() {
-            self.fix_queue.clear();
-        }
-        self.set_step(STEP_FIXES);
-        let first_open = self
-            .fix_queue
-            .iter()
-            .position(|i| !self.fixed.contains(&i.id));
-        if (self.fix_idx >= self.fix_queue.len()
-            || self
-                .fix_queue
-                .get(self.fix_idx)
-                .map(|i| self.fixed.contains(&i.id))
-                .unwrap_or(false))
-            && let Some(p) = first_open
-        {
-            self.fix_idx = p;
-        }
     }
 
     fn report_stream(&mut self) {

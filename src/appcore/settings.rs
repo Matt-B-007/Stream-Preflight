@@ -132,6 +132,7 @@ impl App {
                 "updates_beta": st.updates_beta, "detailed_log": crate::logger::DETAILED.load(std::sync::atomic::Ordering::Relaxed),
                 "multistream_how": st.multistream_how,
                 "inflight_auto": st.inflight_auto,
+                "measure_recordings": st.measure_recordings,
             },
             "platforms": (["Twitch", "YouTube", "Kick"].iter().map(|p| json!({"name": p, "on": platforms.iter().any(|x| x == p)})).collect::<Vec<_>>()),
             "several": platforms.len() > 1,

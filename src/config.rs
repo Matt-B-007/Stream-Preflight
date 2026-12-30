@@ -62,6 +62,12 @@ pub struct PendingRecording {
 pub struct ChangeNote {
     pub time: i64,
     pub text: String,
+    /// The fix it was for, and the change as a sentence for the Deck, so the
+    /// next stream or test can say whether it helped (empty in older notes).
+    #[serde(default)]
+    pub issue: String,
+    #[serde(default)]
+    pub what: String,
 }
 
 /// A fix option the user asked never to be suggested again.
@@ -176,6 +182,10 @@ pub struct Settings {
     pub hints_seen: Vec<String>,
     /// Open the In-flight page by itself when a real stream starts.
     pub inflight_auto: bool,
+    /// Measure every OBS recording by itself. Off until the user turns it on.
+    /// While it's on, no recording counts as Preflight's own, so none is
+    /// ever offered for deletion.
+    pub measure_recordings: bool,
     /// The user chose the beta setting themselves (beta builds turn betas on until then).
     pub updates_beta_set: bool,
     /// When updates were last checked (unix time), for the daily automatic check.
@@ -280,6 +290,7 @@ impl Default for Settings {
             last_update_check: 0,
             hints_seen: Vec::new(),
             inflight_auto: true,
+            measure_recordings: false,
             updates_beta_set: false,
             pc_role: "one".into(),
             two_pc_asked: false,

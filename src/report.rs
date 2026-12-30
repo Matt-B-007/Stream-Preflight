@@ -432,7 +432,7 @@ pub fn build_sections(i: &ReportInput) -> Vec<Section> {
              bandwidth_test_pending={} auto_games={}\n\
              minimize_to_tray={} close_to_tray={} tray_notifications={} notify_test_done={} network_test_on_scan={} auto_delete_recordings={}\n\
              theme={:?} text_scale={} reduce_motion={} backdrop={}\n\
-             start_at_login={} start_in_tray={} window_when_live={} page_when_live={} alerts_when_live={} sound={}\n\
+             start_at_login={} start_in_tray={} window_when_live={} page_when_live={} measure_recordings={} alerts_when_live={} sound={}\n\
              updates={} betas={} skipped_version={} dns_fallback={} remember_test={} remember_password={}\n\
              pc_role={} paired={} hints_seen={:?}\n\
              kept={:?}\nkept_go_live={:?}\nhidden_options={:?}",
@@ -465,6 +465,7 @@ pub fn build_sections(i: &ReportInput) -> Vec<Section> {
             st.start_in_tray,
             st.live_opens_window,
             st.inflight_auto,
+            st.measure_recordings,
             st.live_alerts,
             st.notify_sound,
             st.updates_auto,

@@ -10,6 +10,10 @@ A refactor with no behaviour changes, kept apart from features so any bug can be
 4. **Always send every field.** Rust fills every snapshot field, with empty defaults, so the QML can drop most of its `!!(…)` and `x ? x.y : ""` guards (about 300).
 5. **Small tidy-ups.** Replace the `unwrap()` calls in `analysis.rs` and `autoread.rs` (about 30) with handled errors, and make the JSON keys consistent.
 
+## beta.25: one answer, the Live strip, self-measuring recordings (built 2026-12-29)
+
+Mockups E to H of https://claude.ai/artifact/SdV79hMsx4XDnMEytvEu5s, built as one version at the owner's request. Kept from before though the mockup left them out: the Test tab, and a small score on the Deck. Still open: whether the Test tab can go once measuring by itself has proven itself, and measuring from the tray when Preflight starts hidden at login (the small tray-only copy can't measure).
+
 ## beta.24: updates from GitHub (built 2026-12-29)
 
 The packages aren't on the AUR, so nothing could update Preflight. Done: a signed pacman package on each release and an Install button. Still open: whether to publish on the AUR too.

@@ -38,15 +38,13 @@ If something goes wrong: **Help › Report a problem**, read the report, and att
 
 ## 3. The Deck (home)
 
-- [ ] The ring shows one number and a word (Ready, Good, Needs work, Rough). Hovering explains which two scores it comes from.
-- [ ] The headline matches the Fixes badge count.
-- [ ] The main button glows: **See the N fixes** when something needs fixing, else **Run a 2-minute test**. With nothing important left after a test, the button is quiet (**Check with a 1-minute test**) and the headline says Ready to go live.
-- [ ] **Before you go live** appears when nothing important is left: mic muted, missing game audio, capture and the manual ticks. **Don't check again** and the ticks are remembered.
-- [ ] Tick the last two and keep or fix the rest: the headline says **Ready to go live** and the card goes away.
-- [ ] With no fixes left, **Changed today** lists what you changed in the last day.
+- [ ] With something important to fix: **Not yet**, how many things, and **Fix this first** with the change and why. The number matches the Fixes badge. **Show me how** opens that fix, also after you chose **Later** for it.
+- [ ] Nothing left to fix: **Almost** until the checks and your two ticks are done, then **Go**.
+- [ ] The small score says 0 to 100; hovering explains which two scores it comes from. It never makes the word say Go.
+- [ ] **Preflight checklist:** Game, Encoder, Upload and Mic match your last test and OBS. Mute your mic in OBS: its line turns amber within about 15 seconds. Before any test, the lines are dashed circles, not ticks.
+- [ ] **Don't check again** hides a line for good; the ticks reset when Preflight restarts.
+- [ ] Lower your bitrate through Fixes, then stream for 5 minutes or more: the Deck says whether lost frames went down, with both numbers. Do the same with a game fix and a new test in the same game.
 - [ ] There is no bar at the bottom of any page.
-- [ ] The four tiles (Game, OBS, PC, Network) show real values; Check appears only when that area has a fix to make. Clicking a tile opens Details.
-- [ ] **Fix next** shows the top fixes with where to change them and what you get; clicking one opens Fixes.
 - [ ] **Last stream** shows the bitrate line and dropped frames after a stream.
 - [ ] Narrow the window to about 1000 px: nothing overlaps.
 
@@ -63,6 +61,10 @@ If something goes wrong: **Help › Report a problem**, read the report, and att
   - [ ] Discord says Fine.
   - [ ] Nothing in the list shows a window title, song or page name.
 - [ ] The checklist ticks OBS connected, game running and Record as they happen.
+
+- [ ] **Measure every recording by itself** is off at first. Turn it on, open the Deck and press record in OBS: **Measuring** shows within about 5 seconds. Stop after two minutes: the result shows. The recording file is still there and never offered for deletion.
+- [ ] A recording under a minute, or with no game running, says so and keeps your last result.
+- [ ] Start recording and then streaming: the measuring stops and Live takes over.
 
 ## 5. During the test
 
@@ -108,6 +110,8 @@ If something goes wrong: **Help › Report a problem**, read the report, and att
 - [ ] Start streaming: Live opens by itself (if that's on) with the Live badge, the clock and one line saying how it's going.
 - [ ] Tiles say **Dropped (your internet)** and **Skipped (your PC)**.
 - [ ] Bitrate, Steady or Unsteady, and the graph with the dashed target line.
+- [ ] **Shrink to a strip** makes the window a wide, low strip; Esc and the button bring back the size it had. On a 2560×720 screen the strip fills it.
+- [ ] End the stream while the strip is open: it says **Not live** and how the stream went.
 - [ ] **Where it's going** lists each stream and the recording with Good or Check.
 - [ ] Unplug the network briefly: the amber message says it's your upload, not your PC, and a notification arrives (at most every 5 minutes).
 - [ ] End the stream: the summary appears in History. History lists streams and tests (All / Streams / Tests); clicking a stream shows it on the right.
@@ -117,9 +121,9 @@ If something goes wrong: **Help › Report a problem**, read the report, and att
 
 ## 9. Keyboard and screen reader
 
-- [ ] Tab reaches every rail item, tile, test choice and button, with a visible lime focus ring.
+- [ ] Tab reaches every rail item, checklist tick, test choice and button, with a visible lime focus ring.
 - [ ] Alt+1 … Alt+5 open Deck, Test, Fixes, Live, History; Alt+6 opens Details. Ctrl+K and the search icon open command search. `?` lists shortcuts. Esc closes dialogs.
-- [ ] With Orca on: rail items read their names and which one is selected; test choices read as radio buttons, checked or not; checklist lines read "…, done" or "…, waiting"; tiles read their label, value and Good or Check; the ring reads "85 of 100, Ready".
+- [ ] With Orca on: rail items read their names and which one is selected; test choices read as radio buttons, checked or not; checklist lines read "…, done" or "…, waiting"; the Deck's checklist lines read "Upload: to look at, 9000 is too much" or "Mic: good, clear"; the big word reads with its line and score.
 
 ## 10. Appearance and comfort
 

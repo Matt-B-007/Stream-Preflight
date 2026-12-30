@@ -1,5 +1,32 @@
 # Changelog
 
+## v0.1.0-beta.25
+
+One plain answer on the Deck, a strip for a small screen while you stream, and recordings that measure themselves. From approved mockups. How problems are found and which fixes are suggested hasn't changed.
+
+**The Deck**
+
+- **One word instead of a ring:** **Not yet**, **Almost** or **Go**. The score stays, small, under it.
+- **Fix this first** beside it: the change, why, and **Show me how**, which opens Fixes at that fix, also when you had left it for later.
+- **Your last change worked** (or made no clear difference, or didn't help): the next stream or test after a fix is compared with the one before it, with both numbers. Upload fixes are only judged by a stream. Tests are only compared in the same game. Fixes no number can judge, like colours or your mic, don't get a result.
+- **Preflight checklist:** one line each for your game, encoder, upload and mic, then anything to look at in OBS and your own ticks. It replaces the four tiles, **Fix next** and **Before you go live**. What isn't known is a dashed circle, never a tick.
+- What you changed today is in **History**.
+
+**Live**
+
+- **Shrink to a strip:** the window becomes a wide, low strip with how it's going in a word or two, whose problem it is, your bitrate and lost frames. On a wide, low screen it fills the screen. Esc or the button brings the full window back.
+- While your bitrate is low it says so, instead of "dipped about 0:01 ago".
+
+**Recordings**
+
+- **Measure every recording by itself** (off until you turn it on; Test, or **Settings › OBS & PCs**). Press record in OBS and Preflight measures the first 10 minutes. Under a minute, or with no game running, it isn't judged and your last result stays. If you start streaming, it's left to Live. While this is on, none of your recordings is ever offered for deletion.
+
+**Corrected**
+
+- Live said your upload hadn't been tested after a stream had already shown it was fine.
+- After a crash, the same message showed twice.
+- "...at 4500 kbps, and you're set to 4500" no longer repeats the number.
+
 ## v0.1.0-beta.24
 
 Preflight can install its own updates from GitHub again, as a normal pacman package.

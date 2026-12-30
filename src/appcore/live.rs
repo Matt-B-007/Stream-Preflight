@@ -20,7 +20,7 @@ impl App {
         let testing = self
             .test_handle
             .as_ref()
-            .is_some_and(|h| h.phase() == Phase::Measuring);
+            .is_some_and(|h| h.phase() == Phase::Measuring && !self.auto_test);
         if self.st.live_alerts && level > self.live_alert_level && !quiet && !testing {
             let (title, body) = if l.dropped_pct >= l.enc_skipped_pct.unwrap_or(0.0) {
                 (
@@ -94,7 +94,8 @@ impl App {
             .filter(|o| o.connected)
             .and_then(|o| o.bitrate_kbps)
         {
-            let tested_upload = self.net.as_ref().is_some_and(|n| n.ok);
+            // Tested, or a stream at this bitrate went well: as on the Deck.
+            let tested_upload = self.facts().upload_known;
             lines.push(bitrate_line(
                 b,
                 self.bitrate_goal(),
@@ -147,6 +148,14 @@ impl App {
             "tone": tone, "head": head, "button": button, "lines": lines,
             "last_stream": self.snap_last_stream(),
             "auto": self.st.inflight_auto,
+            // The strip stays open when a stream ends, and says how it went.
+            "strip": {
+                "word": "Not live", "tone": "muted",
+                "line": match self.stream_sums.first() {
+                    Some(p) => format!("Your last stream: {}.", lower_first(&p.grade)),
+                    None => "The numbers show here when you stream.".to_string(),
+                },
+            },
         })
     }
 
@@ -209,6 +218,9 @@ impl App {
         } else if skipped_now.unwrap_or(0.0) >= 0.5 {
             json!({"bold": format!("OBS is skipping frames ({:.1}%).", skipped_now.unwrap_or(0.0)),
                    "rest": "That's your PC: the encoder is falling behind because the game uses the whole GPU. Capping the game's frame rate helps."})
+        } else if low_bitrate {
+            json!({"bold": "Your bitrate is low right now.",
+                   "rest": "That's your upload, not your PC. Leave OBS running. If it keeps happening, use a lower bitrate next time."})
         } else if let Some(i) = dip {
             let ago = (kbps.len() - i) as f32;
             let steady = kbps
@@ -230,6 +242,23 @@ impl App {
             Some(_) => json!({"word": "Unsteady", "tone": "warn"}),
             None => Value::Null,
         };
+        let (word, line, stone) = if self.flag_question {
+            (
+                "Real stream?",
+                "The test flag may still be on. Open the full window.",
+                "warn",
+            )
+        } else {
+            strip_words(dropped, skipped_now, low_bitrate, !kbps.is_empty())
+        };
+        let strip = json!({
+            "word": word, "line": line, "tone": stone, "low": low_bitrate,
+            "to": platforms_text(&self.st, " + "),
+            "numbers": [
+                [format!("{dropped:.1}%"), "dropped by your internet", dropped >= 0.5],
+                [skipped_now.map(|v| format!("{v:.1}%")).unwrap_or_else(|| "–".into()), "skipped by your PC", skipped_now.unwrap_or(0.0) >= 0.5],
+            ],
+        });
         let rec = l.rec.clone();
         let outputs: Vec<Value> = outs
             .iter()
@@ -266,6 +295,7 @@ impl App {
             "where": match self.current_game() { Some(g) => format!("{g} · {}", platforms_text(&self.st, " + ")), None => platforms_text(&self.st, " + ") },
             "verdict": verdict, "vtone": vtone, "vline": vline,
             "message": message,
+            "strip": strip,
             "kbps": kbps.last().map(|k| format!("{k:.0}")).unwrap_or_else(|| "–".into()),
             "series": kbps,
             "target": target,
@@ -287,6 +317,50 @@ pub(super) fn loss_colour(pct: f32) -> Tone {
     } else {
         Tone::Good
     }
+}
+
+/// The strip's word, whose problem it is and what to do, and its colour.
+/// Dropped and skipped frames count from the start of the stream.
+fn strip_words(
+    dropped: f32,
+    skipped: Option<f32>,
+    low_now: bool,
+    any_reading: bool,
+) -> (&'static str, &'static str, &'static str) {
+    let skipped = skipped.unwrap_or(0.0);
+    if !any_reading {
+        return ("Live", "The first numbers come in a few seconds.", "muted");
+    }
+    if skipped >= 0.5 && skipped >= dropped {
+        let tone = if skipped >= 2.0 { "bad" } else { "warn" };
+        return (
+            "PC behind",
+            "It's your PC, not your internet. Capping your game's frame rate helps.",
+            tone,
+        );
+    }
+    if low_now {
+        return (
+            "Upload dip",
+            "It's your internet, not your PC. Leave OBS running.",
+            if dropped >= 2.0 { "bad" } else { "warn" },
+        );
+    }
+    if dropped >= 2.0 {
+        return (
+            "Losing frames",
+            "It's your internet, not your PC. Pausing downloads helps.",
+            "bad",
+        );
+    }
+    if dropped >= 0.5 {
+        return (
+            "Some loss",
+            "Your internet lost a few frames. Your bitrate is fine right now.",
+            "warn",
+        );
+    }
+    ("Smooth", "Nothing to do. Have fun.", "good")
 }
 
 /// Does the bitrate in OBS fit? Only says "your upload" when it was tested.
@@ -336,5 +410,16 @@ mod tests {
         let kept = bitrate_line(9000, Some(4500), true, false, "Twitch");
         assert_eq!(kept["text"], "9000 kbps, as you chose");
         assert_eq!(kept["ok"], true);
+    }
+
+    #[test]
+    fn the_strip_says_whose_problem_it_is() {
+        assert_eq!(strip_words(0.0, Some(0.0), false, true).0, "Smooth");
+        assert_eq!(strip_words(0.2, Some(0.0), true, true).0, "Upload dip");
+        assert_eq!(strip_words(0.8, None, false, true).0, "Some loss");
+        assert_eq!(strip_words(3.0, Some(0.1), false, true).0, "Losing frames");
+        assert_eq!(strip_words(0.6, Some(2.5), true, true).0, "PC behind");
+        // Nothing read yet isn't "Smooth".
+        assert_eq!(strip_words(0.0, None, false, false).0, "Live");
     }
 }

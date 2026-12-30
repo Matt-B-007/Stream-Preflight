@@ -95,6 +95,13 @@ ColumnLayout {
                     Layout.fillWidth: true
                 }
             }
+            SoftButton {
+                text: "Shrink to a strip"
+                QQC2.ToolTip.visible: hovered
+                QQC2.ToolTip.delay: 600
+                QQC2.ToolTip.text: "Only the essentials, for a small screen beside your game"
+                onClicked: Store.strip(true)
+            }
         }
     }
     GridLayout {

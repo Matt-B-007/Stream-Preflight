@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Builds the pacman package for a GitHub release from a finished program.
 #
-#   sh scripts/make-package.sh target/release/stream-preflight v0.1.0-beta.24 dist
+#   sh scripts/make-package.sh target/release/stream-preflight v0.1.0-beta.25 dist
 #
 # Writes dist/stream-preflight-bin.pkg.tar.zst. The name has no version in it:
 # Preflight's Update button looks for exactly this file.
@@ -18,7 +18,7 @@ fi
 cd "$(dirname "$0")/.." || exit 1
 [ -x "$prog" ] || { echo "Not a program: $prog" >&2; exit 1; }
 
-# pacman's version has no dash: 0.1.0-beta.24 becomes 0.1.0beta24.
+# pacman's version has no dash: 0.1.0-beta.25 becomes 0.1.0beta25.
 ver="$(printf '%s' "${tag#v}" | sed 's/-beta\./beta/; s/-rc\./rc/')"
 case "$ver" in
     [0-9]*-* | [!0-9]* | "")

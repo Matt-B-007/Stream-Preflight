@@ -51,6 +51,9 @@ QtObject {
 
     function px(n) { return Math.round(n * scale) }
 
+    // Readable text on a filled colour: dark on bright, white on deep.
+    function inkOn(c) { return 0.299 * c.r + 0.587 * c.g + 0.114 * c.b > 0.5 ? "#0c1016" : "#ffffff" }
+
     function alpha(c, a) { return Qt.rgba(c.r, c.g, c.b, a) }
 
     // A meaning ("good", "warn"...) as a colour, and the tint behind it.

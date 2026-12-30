@@ -93,7 +93,11 @@ impl App {
         } else if measuring {
             (
                 crate::tray::TrayState::Testing,
-                "Testing · keep playing".to_string(),
+                if self.auto_test {
+                    "Measuring your recording".to_string()
+                } else {
+                    "Testing · keep playing".to_string()
+                },
             )
         } else if self.test_handle.is_some() {
             (

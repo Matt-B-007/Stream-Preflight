@@ -19,6 +19,7 @@ use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
 
 mod act;
+mod checklist;
 pub mod checkup;
 mod connect;
 mod deck;
@@ -31,6 +32,7 @@ mod get_started;
 mod help;
 mod history_page;
 mod jobs;
+mod lastchange;
 mod live;
 mod pcs;
 mod report_box;
@@ -212,6 +214,14 @@ pub struct App {
     net: Option<NetResult>,
     test: Option<TestResult>,
     test_handle: Option<TestHandle>,
+    /// What's being measured is one of the user's own recordings ("Measure
+    /// every recording by itself"), not a test they started.
+    auto_test: bool,
+    /// Throw the running automatic measurement away when it ends.
+    auto_drop: bool,
+    /// The recording already measured (or left alone): how long it was when
+    /// last seen, so the same one isn't measured twice.
+    auto_seen: Option<f32>,
     watch_retry_at: f64,
     want_new_test: bool,
     /// Shared, so a page can hold it while drawing without copying it every frame.
@@ -457,6 +467,7 @@ impl App {
         self.tray_logic(ctx);
         self.obs_changed_tick(ctx, t);
         let t_now = ctx.time();
+        self.auto_measure_tick(ctx);
         self.track_readings(t_now);
         self.poll_also(ctx, t_now);
         if self.screen == Screen::Help && t_now >= self.own_next {

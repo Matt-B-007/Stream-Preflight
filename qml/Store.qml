@@ -16,6 +16,8 @@ QtObject {
 
     // The window runs the logic straight after an action, so it shows at once.
     signal pump()
+    // The Live page asks for the strip; the window changes its shape.
+    signal strip(bool on)
 
     function act(name, arg) {
         if (!be)

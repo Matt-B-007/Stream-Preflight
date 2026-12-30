@@ -1,4 +1,4 @@
-# Tester brief: Stream Preflight beta.24
+# Tester brief: Stream Preflight beta.25
 
 Thanks for helping. This is the last beta before 1.0. Everything planned for 1.0 is in it, and the window is new: it's now built with KDE's Kirigami. This round is about finding what's wrong, confusing or missing, especially anything the new window broke.
 
@@ -7,6 +7,8 @@ Thanks for helping. This is the last beta before 1.0. Everything planned for 1.0
 Stream Preflight checks your game, OBS and PC before you go live. You play for two minutes while OBS records; Preflight measures, then tells you the one thing to change next and where. It only reads settings. It never changes them, never controls OBS and never touches the game.
 
 ## What's new since beta.14
+
+Beta.25 changes the Deck to one answer (**Not yet**, **Almost** or **Go**) with one checklist, tells you whether your last change helped, adds a **strip** for a small screen while you stream, and can **measure every recording by itself** (off until you turn it on). If the Deck ever says something is good that isn't, that's the report we want most.
 
 Beta.24 can update itself: from the next version on, click **Update available › Install**.
 
@@ -36,7 +38,6 @@ Please compare with beta.14 if you used it: anything missing, in the wrong place
 
 From beta.14, still new for 1.0:
 
-- **The Deck**: one score, four instruments (Game, OBS, PC, Network) and the next fixes.
 - **Pick your test**: Record only (private) or Stream and record (tests your upload too, hidden from viewers with Twitch's bandwidth test or a YouTube unlisted stream).
 - **Also running** before a test, and results that explain what caused a problem.
 - **Live** shows where each output is going and says whether a problem is your upload or your PC.
@@ -48,9 +49,7 @@ From beta.14, still new for 1.0:
 
 ## How to install
 
-```sh
-paru -S stream-preflight-bin
-```
+Follow **Install** in the [README](../README.md). From beta.24 on, use the Install button in the app instead.
 
 Installed beta.14 or earlier with the old one-line command? Run `stream-preflight --uninstall` first (settings and history stay).
 

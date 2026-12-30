@@ -134,7 +134,7 @@ pub(super) fn test_problems(t: &crate::livetest::TestResult) -> Vec<String> {
 /// Actions whose argument is one of Preflight's own words or numbers. For all
 /// others only the name is kept: the argument can be a password, a path, an
 /// address or something typed.
-const ARG_IS_SAFE: [&str; 27] = [
+const ARG_IS_SAFE: [&str; 29] = [
     "nav",
     "settings_tab",
     "style",
@@ -160,6 +160,8 @@ const ARG_IS_SAFE: [&str; 27] = [
     "shortcuts",
     "tour",
     "inflight_auto",
+    "measure_recordings",
+    "strip",
     "report_github",
     "undo",
 ];

@@ -222,6 +222,8 @@ ColumnLayout {
             }
         }
         SwitchRow { key: "obs_remember_password"; label: "Remember the password on this PC"; on: !!sp.v.obs_remember_password }
+        Heading { text: "Recordings" }
+        SwitchRow { key: "measure_recordings"; label: "Measure every recording by itself"; sub: "Press record in OBS and Preflight measures it, with no test to start. Also from the tray, once the window has been opened. While this is on, your recordings are never offered for deletion."; on: !!sp.v.measure_recordings }
         Heading { text: "Two PCs" }
         Body { text: "Stream from one PC while you play on another? Preflight can measure both."; size: 12; color: Theme.muted; Layout.fillWidth: true }
         RowLayout {

@@ -79,9 +79,14 @@ fn dropped_last_time(c: &Ctx, p: &PastUpload, b: u32) -> Issue {
         priority: Priority::Medium,
         area: "OBS".into(),
         title: format!(
-            "Your last stream dropped {:.1}% of frames at {} kbps, and you're set to {b}.",
+            "Your last stream dropped {:.1}% of frames at {} kbps{}.",
             p.dropped * 100.0,
-            p.set_kbps
+            p.set_kbps,
+            if b == p.set_kbps {
+                String::new()
+            } else {
+                format!(", and you're set to {b}")
+            }
         ),
         why: "Your internet couldn't carry that bitrate the whole time. A lower one leaves room for dips. A cable instead of Wi-Fi, and pausing downloads while live, can help too.".into(),
         who: "Anyone whose upload dips now and then, most often on Wi-Fi.".into(),

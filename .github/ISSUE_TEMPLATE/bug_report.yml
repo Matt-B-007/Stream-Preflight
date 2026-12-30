@@ -11,7 +11,7 @@ body:
     attributes:
       label: Version
       description: Run `stream-preflight --version`, or see Settings › About.
-      placeholder: 0.1.0-beta.24
+      placeholder: 0.1.0-beta.25
     validations:
       required: true
   - type: input

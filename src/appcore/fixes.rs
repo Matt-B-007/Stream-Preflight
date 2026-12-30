@@ -598,21 +598,38 @@ impl App {
             _ => "this looks fixed now.".into(),
         };
         log::info!("Fix detected for {}: {text}", cur.id);
-        self.note_change(format!(
-            "{}: {}",
-            analysis::impact_of(&cur.id),
-            text.trim_end_matches('.')
-        ));
+        let what = match (
+            cur.id.starts_with("bitrate_"),
+            self.baseline_obs.as_ref().and_then(|o| o.bitrate_kbps),
+            self.obs.as_ref().and_then(|o| o.bitrate_kbps),
+        ) {
+            (true, Some(was), Some(now)) if was != now => {
+                format!("You changed your bitrate from {was} to {now} kbps.")
+            }
+            _ => upper_first(&text),
+        };
+        self.note_change(
+            &cur.id,
+            what,
+            format!(
+                "{}: {}",
+                analysis::impact_of(&cur.id),
+                text.trim_end_matches('.')
+            ),
+        );
         self.fixed.push(cur.id.clone());
         self.detected = Some(text);
         self.detected_at = self.clock;
         self.detected_more = more;
     }
 
-    pub(super) fn note_change(&mut self, text: String) {
+    /// `what` is the change as a sentence for the Deck; `text` goes to History.
+    pub(super) fn note_change(&mut self, issue: &str, what: String, text: String) {
         self.st.change_log.push(crate::config::ChangeNote {
             time: crate::util::unix_now(),
             text,
+            issue: issue.to_string(),
+            what,
         });
         let n = self.st.change_log.len();
         if n > 200 {
@@ -799,16 +816,21 @@ impl App {
                             self.poll_next = 0.0;
                         }
                     }
-                    let what = i
+                    let title = i
                         .options
                         .iter()
                         .find(|o| Some(&o.id) == picked.as_ref())
-                        .map(|o| lower_first(&analysis::change_title(&i.id, o)))
+                        .map(|o| analysis::change_title(&i.id, o))
                         .unwrap_or_else(|| "a setting".into());
-                    self.note_change(format!(
-                        "You changed: {what} ({})",
-                        analysis::impact_of(&i.id).to_lowercase()
-                    ));
+                    self.note_change(
+                        &i.id,
+                        format!("You marked this as changed: {}.", lower_first(&title)),
+                        format!(
+                            "You changed: {} ({})",
+                            lower_first(&title),
+                            analysis::impact_of(&i.id).to_lowercase()
+                        ),
+                    );
                 }
                 advance(self);
             }

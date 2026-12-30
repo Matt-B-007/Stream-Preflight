@@ -166,6 +166,9 @@ pub struct TestConfig {
     pub target_secs: f32,
     /// Stream + record test: wait until OBS is streaming AND recording.
     pub need_stream: bool,
+    /// One of the user's own recordings: no preview pictures, so nothing
+    /// extra is asked of OBS while they play.
+    pub own_recording: bool,
 }
 
 pub fn start(cfg: TestConfig, ctx: crate::waker::Waker) -> TestHandle {
@@ -513,6 +516,7 @@ fn run(
                 && r.preview_shots.len() < PREVIEW_SHOTS
                 && t - last_shot_t >= 2.0
                 && !shot_scene.is_empty()
+                && !cfg.own_recording
             {
                 last_shot_t = t;
                 if let Some(shot) = grab_shot(c, &shot_scene, shot_size, r.preview_shots.len()) {
@@ -610,7 +614,7 @@ fn run(
         let _ = c.subscribe_volume(false);
         // Recording while streaming: the recording started before the test, so OBS
         // never told us its file. Find it for the viewer preview only.
-        if r.recording_path.is_none() {
+        if r.recording_path.is_none() && !cfg.own_recording {
             r.live_rec_path = newest_recording(c);
             if let Some(p) = &r.live_rec_path {
                 log::info!(

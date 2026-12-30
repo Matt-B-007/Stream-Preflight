@@ -13,8 +13,8 @@ Kirigami.ApplicationWindow {
     title: "Stream Preflight"
     width: 1280
     height: 820
-    minimumWidth: 900
-    minimumHeight: 600
+    minimumWidth: stripOn ? 640 : 900
+    minimumHeight: stripOn ? 180 : 600
     visible: true
     color: Theme.bg
 
@@ -22,9 +22,9 @@ Kirigami.ApplicationWindow {
     // pop-up once, then quit, so a QML mistake anywhere shows up as an error.
     property bool checkMode: false
     readonly property var checkSteps: [
-        ["nav", "deck"], ["nav", "test"], ["nav", "fixes"], ["ready", ""], ["nav", "live"], ["nav", "history"],
+        ["nav", "deck"], ["nav", "test"], ["nav", "fixes"], ["ready", ""], ["nav", "live"], ["strip", "true"], ["strip", "false"], ["nav", "history"],
         ["nav", "details"], ["nav", "help"], ["settings_tab", "0"], ["settings_tab", "1"], ["settings_tab", "2"],
-        ["settings_tab", "3"], ["settings_tab", "4"], ["settings_tab", "5"], ["connect_obs", ""], ["pick_style", ""], ["shortcuts", "true"],
+        ["settings_tab", "3"], ["settings_tab", "4"], ["settings_tab", "5"], ["connect_obs", ""], ["shortcuts", "true"],
         ["shortcuts", "false"], ["whats_new", "true"], ["whats_new", "false"], ["open_report", "Check"], ["report_close", ""],
         ["tour", "start"], ["tour", "close"], ["search", ""], ["nav", "deck"]
     ]
@@ -40,6 +40,7 @@ Kirigami.ApplicationWindow {
             }
             var st = win.checkSteps[win.checkIndex++]
             if (st[0] === "search") dialogs.openSearch()
+            else if (st[0] === "strip") win.setStrip(st[1] === "true")
             else Store.act(st[0], st[1])
         }
     }
@@ -80,6 +81,51 @@ Kirigami.ApplicationWindow {
     palette.shadow: "#000000"
 
     Backend { id: be }
+
+    // The Live strip: the same window in another shape. The shape it had
+    // comes back afterwards.
+    property bool stripOn: false
+    property var before: null
+    function setStrip(on) {
+        if (on === stripOn)
+            return
+        if (on) {
+            before = { w: width, h: height, full: visibility === Window.Maximized || visibility === Window.FullScreen }
+            stripOn = true
+            // A wide, low screen is already the right shape: fill it.
+            if (screen.width >= screen.height * 3) {
+                showMaximized()
+            } else {
+                showNormal()
+                resize.ask(Math.min(1280, screen.desktopAvailableWidth), 360)
+            }
+        } else {
+            stripOn = false
+            if (before.full) {
+                showMaximized()
+            } else {
+                showNormal()
+                resize.ask(before.w, before.h)
+            }
+        }
+        Store.act("strip", on)
+    }
+    // Set again a moment later: a window leaving "maximized" gets its old size
+    // back from the desktop first.
+    Timer {
+        id: resize
+        property int w: 0
+        property int h: 0
+        interval: 150
+        function ask(nw, nh) { w = nw; h = nh; win.width = nw; win.height = nh; restart() }
+        onTriggered: { win.width = w; win.height = h }
+    }
+    Connections {
+        target: Store
+        function onStrip(on) { win.setStrip(on) }
+        // Another page opened (from the tray, say): it needs the full window.
+        function onScreenChanged() { if (Store.screen !== "live") win.setStrip(false) }
+    }
 
     function pump() {
         handle(be.tick())
@@ -138,6 +184,7 @@ Kirigami.ApplicationWindow {
     Shortcut { sequence: "Alt+4"; onActivated: Store.act("nav", "live") }
     Shortcut { sequence: "Alt+5"; onActivated: Store.act("nav", "history") }
     Shortcut { sequence: "Alt+6"; onActivated: Store.act("nav", "details") }
+    Shortcut { sequence: "Escape"; enabled: win.stripOn; onActivated: win.setStrip(false) }
     Shortcut { sequence: "Ctrl+K"; onActivated: dialogs.openSearch() }
     Shortcut { sequence: "Ctrl+,"; onActivated: Store.act("nav", "settings") }
     Shortcut { sequence: "Ctrl+Q"; onActivated: Store.act("quit") }
@@ -149,7 +196,13 @@ Kirigami.ApplicationWindow {
         globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
         background: Rectangle { color: Theme.bg }
 
+        Loader {
+            anchors.fill: parent
+            active: win.stripOn
+            sourceComponent: LiveStrip { onLeave: win.setStrip(false) }
+        }
         RowLayout {
+            visible: !win.stripOn
             anchors.fill: parent
             spacing: 0
             Rail { Layout.fillHeight: true; Layout.preferredWidth: 84 }

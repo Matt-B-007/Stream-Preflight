@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Report a problem: the box, and what goes into a report.
 
+use super::lastchange::LastChange;
 use super::*;
 
 /// A new issue on GitHub with the summary and the report header filled in.
@@ -116,12 +117,12 @@ impl App {
     pub(super) fn report_extras(&mut self) -> Vec<(&'static str, &'static str, String)> {
         use std::fmt::Write;
         // The Deck as it would show now: its answer, and what's left to look at.
-        let (hero, golive) = {
+        let (hero, checklist) = {
             // Building the Deck can tick "checked"; a report mustn't.
             let done = std::mem::replace(&mut self.preflight_done, true);
             let d = self.snap_deck();
             self.preflight_done = done;
-            (d["hero"].clone(), d["golive"].clone())
+            (d["hero"].clone(), d["checklist"].clone())
         };
         let mut v = vec![("checkup", "Preflight checking itself", self.checkup_text())];
         // Streams
@@ -341,43 +342,36 @@ impl App {
         );
         let _ = writeln!(
             t,
-            "Deck: score {} · {} · \"{}\" · button \"{}\"",
-            hero["score"],
+            "Deck: {} · score {} · {}: \"{}\" · button \"{}\"",
             hero["word"].as_str().unwrap_or("-"),
+            hero["score"],
+            hero["cap"].as_str().unwrap_or("-"),
             hero["head"].as_str().unwrap_or("-"),
             hero["primary"][0].as_str().unwrap_or("-")
         );
-        if !golive.is_null() {
-            let open: Vec<String> = golive["problems"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .map(|p| {
-                    format!(
-                        "{} ({})",
-                        p["key"].as_str().unwrap_or("?"),
-                        p["label"].as_str().unwrap_or("?")
-                    )
-                })
-                .collect();
-            let ticks: Vec<String> = golive["manual"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .map(|m| format!("{}={}", m["key"].as_str().unwrap_or("?"), m["done"]))
-                .collect();
+        for row in checklist.as_array().into_iter().flatten() {
             let _ = writeln!(
                 t,
-                "Before you go live: ready {} · open: {} · ticks: {}",
-                golive["ready"],
-                if open.is_empty() {
-                    "none".to_string()
-                } else {
-                    open.join(", ")
-                },
-                ticks.join(", ")
+                "Checklist: {} = {} ({})",
+                row["key"].as_str().unwrap_or("?"),
+                row["answer"].as_str().unwrap_or("?"),
+                row["mark"].as_str().unwrap_or("?")
             );
         }
+        let _ = writeln!(
+            t,
+            "Last change: {}",
+            match self.last_change() {
+                Some(LastChange::Done(o)) => format!("{:?} by {}: {}", o.verdict, o.by, o.head),
+                Some(LastChange::Waiting { by, .. }) => format!("waiting for a {by}"),
+                None => "nothing to compare".into(),
+            }
+        );
+        let _ = writeln!(
+            t,
+            "Measure every recording: {} · measuring one now: {}",
+            self.st.measure_recordings, self.auto_test
+        );
         let phase = self
             .test_handle
             .as_ref()

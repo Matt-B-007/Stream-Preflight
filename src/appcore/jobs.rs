@@ -235,6 +235,7 @@ impl App {
         let mut changed = false;
         // The bar is full: tell the player, who's in the game, to stop recording.
         if !self.measure_pinged
+            && !self.auto_test
             && self.st.notify_test_done
             && let Some(h) = &self.test_handle
             && h.phase() == Phase::Measuring
@@ -435,7 +436,7 @@ impl App {
                 let testing = self
                     .test_handle
                     .as_ref()
-                    .map(|h| h.phase() == Phase::Measuring)
+                    .map(|h| h.phase() == Phase::Measuring && !self.auto_test)
                     .unwrap_or(false)
                     || (self.test_handle.is_some() && self.show_bw_help);
                 if !testing && self.st.inflight_auto && self.screen != Screen::GetStarted {
@@ -516,7 +517,16 @@ impl App {
         });
         if let Some(f) = finished {
             self.test_handle = None;
+            if f.is_err() {
+                self.auto_test = false;
+                self.auto_drop = false;
+            }
             match f {
+                Ok(r) if self.auto_test => {
+                    if let Some(r) = self.auto_result(ctx, r) {
+                        self.on_test_done(ctx, r);
+                    }
+                }
                 Ok(r) => self.on_test_done(ctx, r),
                 Err(e) if e == livetest::CANCELLED => {}
                 Err(e) => {
